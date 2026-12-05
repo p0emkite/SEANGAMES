@@ -1,6 +1,6 @@
 import "./style.css";
 import {version} from "../package.json";
-import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh} from "@babylonjs/core";
+import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
 import {createKeyGame} from "./key-game.js";
 import {createJoystick} from "./joystick.js";
@@ -28,8 +28,8 @@ async function init(){
  const f=createFactory(scene,{mobile,safe}),room=createRoom(scene,f,{mobile,safe});
  const camera=new UniversalCamera("player",new Vector3(0,1.62,-5.5),scene);camera.setTarget(new Vector3(0,1.62,3));camera.minZ=.05;camera.maxZ=45;camera.fov=1.04;camera.speed=.24;camera.inertia=0;camera.angularSensibility=3200;camera.checkCollisions=true;camera.ellipsoid=new Vector3(.24,.72,.24);camera.keysUp=[87,38];camera.keysDown=[83,40];camera.keysLeft=[65,37];camera.keysRight=[68,39];camera.inputs.clear();scene.activeCamera=camera;
  const specs=[
- {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-2.8825,z:5.7,color:"#d88db8"},
- {name:"열쇠뽑기 02",sign:"KEY BOX",type:"key",x:-2.4175,z:5.7,color:"#d88db8"},
+ {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-2.86,z:5.7,color:"#d88db8"},
+ {name:"열쇠뽑기 02",sign:"KEY BOX",type:"key",x:-2.44,z:5.7,color:"#d88db8"},
  {name:"미니뽑기 01",sign:"MINI",type:"mini",x:-4.25,z:-3.8,rot:-Math.PI/2,color:"#a5bde5"},
  {name:"미니뽑기 02",sign:"MINI",type:"mini",x:-4.25,z:-2.9,rot:-Math.PI/2,color:"#c4aadf"},
  {name:"미니뽑기 03",sign:"MINI",type:"mini",x:-4.25,z:-2,rot:-Math.PI/2,color:"#e9adc6"},
@@ -44,6 +44,7 @@ async function init(){
  machines.push(...zone.banks);
  machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
  const keyGame=createKeyGame(scene,f,machines,zone.cells);
+ for(const cab of keyCabinets)cab.root.metadata={...cab.root.metadata,gameplay:true};
  if(!mobile){upgradeMaterials(scene);await installCabinetModels(scene,machines);room.addShadows()}
  else{
   // Batch static opaque decorations only; preserve each moving door, floor, wall and collider.
@@ -61,7 +62,8 @@ async function init(){
   scene.skipPointerMovePicking=true;scene.skipPointerDownPicking=true;scene.skipPointerUpPicking=true;
   for(const mesh of scene.meshes)if(!mesh.checkCollisions&&mesh.name!=="door glass")mesh.isPickable=false;
  }
- let selected=null,near=null,saved=null,drag=null,lockFailed=false;
+ let selected=null,near=null,saved=null,drag=null,lockFailed=false,paying=false,orbit=null;
+ const paymentAudio=new Audio(import.meta.env.BASE_URL+"audio/payment.mp3");paymentAudio.preload="auto";
  const keys=new Set(),coarse=mobile,joystick=createJoystick(canvas);
  const locked=()=>document.pointerLockElement===canvas;
  const active=()=>!selected;
@@ -77,48 +79,98 @@ async function init(){
  document.addEventListener("pointerlockchange",()=>{if(!locked())stop();else lockFailed=false;syncUI()});
  document.addEventListener("pointerlockerror",()=>{lockFailed=true});
  document.addEventListener("mousemove",e=>{if(locked()&&!selected)rotate(e.movementX,e.movementY)});
- function interact(){
-  if(selected){leave();return}if(!near)return;
-  selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov};stop();if(locked())document.exitPointerLock();
-  const isKey=keyGame.hasGame(selected),isLocker=selected.type==="locker";
-  const portrait=canvas.clientHeight>canvas.clientWidth;
-  camera.position.copyFrom(selected.root.position.add(selected.front.scale(isKey?(portrait?1.02:.83):isLocker?(portrait?2.35:1.70):1.40)));
-  camera.position.y=isKey?1.62:isLocker?1.40:selected.type==="mini"?1.30:1.55;
-  camera.fov=isKey?(portrait?1.05:.84):isLocker?(portrait?1.25:1.04):saved.fov;
-  const target=selected.root.position.clone();target.y=isKey?1.32:isLocker?1.00:selected.height*.67;camera.setTarget(target);
+ function setOrbit(){
+  if(!orbit)return;
+  const {target,azimuth,elevation,radius}=orbit,c=Math.cos(elevation);
+  camera.position.set(target.x+Math.sin(azimuth)*c*radius,target.y+Math.sin(elevation)*radius,target.z-Math.cos(azimuth)*c*radius);camera.setTarget(target);
+ }
+ function fitGame(){
+  const aspect=Math.max(.4,canvas.clientWidth/Math.max(1,canvas.clientHeight));
+  const halfH=.22,halfW=.23,vertical=Math.max(halfH,halfW/aspect);
+  return Math.max(.39,vertical/Math.tan(.90/2)*1.14);
+ }
+ function startGame(){
+  paying=false;$("payment-menu").hidden=true;camera.layerMask=0x10000000;
+  // A dedicated camera layer displays only the selected machine, not surrounding lockers or room.
+  for(const mesh of selected.root.getChildMeshes())mesh.layerMask|=0x10000000;
+  const target=selected.root.position.clone();target.y+=.455;
+  camera.fov=.90;orbit={target,azimuth:0,elevation:.24,radius:fitGame()};setOrbit();
   keyGame.enter(selected);syncUI();
  }
- function leave(){if(!selected||!keyGame.leave())return;selected=null;camera.position.copyFrom(saved.position);camera.rotation.copyFrom(saved.rotation);camera.fov=saved.fov;stop();syncUI();canvas.focus()}
+ function showPayment(){
+  paying=true;orbit=null;
+  const screen=zone.paymentScreen;screen.computeWorldMatrix(true);
+  const target=screen.getAbsolutePosition().clone();
+  camera.position.copyFrom(target.add(new Vector3(0,0,-.27)));camera.setTarget(target);camera.fov=.72;
+  $("payment-menu").hidden=false;positionPayment();syncUI();
+ }
+ function positionPayment(){
+  if(!paying)return;
+  const target=zone.paymentScreen.getAbsolutePosition(),matrix=scene.getTransformMatrix();
+  const viewport=camera.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight());
+  const rect=canvas.getBoundingClientRect();
+  const a=Vector3.Project(target.add(new Vector3(-.0715,.0355,0)),Matrix.Identity(),matrix,viewport),b=Vector3.Project(target.add(new Vector3(.0715,-.0355,0)),Matrix.Identity(),matrix,viewport);
+  const sx=rect.width/engine.getRenderWidth(),sy=rect.height/engine.getRenderHeight(),el=$("payment-menu");
+  if(!Number.isFinite(a.x+b.x)||Math.abs(b.x-a.x)<5)return;
+  el.style.left=rect.left+Math.min(a.x,b.x)*sx+"px";el.style.top=rect.top+Math.min(a.y,b.y)*sy+"px";
+  el.style.width=Math.abs(b.x-a.x)*sx+"px";el.style.height=Math.abs(b.y-a.y)*sy+"px";
+ }
+ function interact(){
+  if(selected){leave();return}if(!near)return;
+  selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov,layerMask:camera.layerMask};stop();if(locked())document.exitPointerLock();
+  if(keyGame.hasGame(selected)){if(keyGame.credits(selected)>0)startGame();else showPayment();return}
+  const portrait=canvas.clientHeight>canvas.clientWidth,isLocker=selected.type==="locker";
+  camera.position.copyFrom(selected.root.position.add(selected.front.scale(isLocker?(portrait?2.35:1.70):1.40)));
+  camera.position.y=isLocker?1.40:selected.type==="mini"?1.30:1.55;camera.fov=isLocker?(portrait?1.25:1.04):saved.fov;
+  const target=selected.root.position.clone();target.y=isLocker?1.00:selected.height*.67;camera.setTarget(target);keyGame.enter(selected);syncUI();
+ }
+ for(const btn of document.querySelectorAll("[data-purchase]"))btn.onclick=()=>{
+  if(!paying||!selected||!keyGame.buy(selected,Number(btn.dataset.purchase)))return;
+  paymentAudio.currentTime=0;paymentAudio.play().catch(()=>{});startGame();
+ };
+ function leave(){
+  if(!selected||!keyGame.leave())return;
+  if(orbit)for(const mesh of selected.root.getChildMeshes())mesh.layerMask&=~0x10000000;
+  paying=false;orbit=null;$("payment-menu").hidden=true;selected=null;
+  camera.layerMask=saved.layerMask;camera.position.copyFrom(saved.position);camera.rotation.copyFrom(saved.rotation);camera.fov=saved.fov;stop();syncUI();canvas.focus()
+ }
  $("inspect").onclick=interact;$("exit").onclick=leave;
  const movement=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","ShiftLeft","ShiftRight"]);
  window.addEventListener("keydown",e=>{
   if(e.code==="Escape"&&selected){leave();return}
   if(e.code==="KeyE"&&!e.repeat){e.preventDefault();interact();return}
-  if(selected&&keyGame.hasGame(selected)&&e.code==="Space"){e.preventDefault();if(!e.repeat)keyGame.drop();return}
-  if((active()||keyGame.hasGame(selected))&&movement.has(e.code)){e.preventDefault();keys.add(e.code)}
+  if(selected&&!paying&&keyGame.hasGame(selected)&&e.code==="Space"){e.preventDefault();if(!e.repeat)keyGame.drop();return}
+  if((active()||(!paying&&keyGame.hasGame(selected)))&&movement.has(e.code)){e.preventDefault();keys.add(e.code)}
  });
  window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",stop);document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
  canvas.addEventListener("pointerdown",e=>{
+  if(paying)return;
   if(coarse){
-   if(selected&&!keyGame.hasGame(selected))return;
-   e.preventDefault();
-   const rect=canvas.getBoundingClientRect();
+   if(selected&&!orbit)return;e.preventDefault();const rect=canvas.getBoundingClientRect();
    if(e.clientX<rect.left+rect.width*.52){joystick.begin(e);return}
-   if(!selected&&!drag){drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)}
-   return;
+   if(!drag){drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)}return
   }
+  if(orbit){if(e.button===0){drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)}return}
   if(selected){if(e.button===2)leave();return}
   if(!locked()&&!lockFailed){canvas.focus();requestLock();return}
   if(lockFailed){drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)}
  });
  canvas.addEventListener("contextmenu",e=>e.preventDefault());
- canvas.addEventListener("pointermove",e=>{if(joystick.move(e))return;if(drag?.id!==e.pointerId||selected)return;rotate((e.clientX-drag.x)*1.45,(e.clientY-drag.y)*1.45);drag.x=e.clientX;drag.y=e.clientY});
+ canvas.addEventListener("pointermove",e=>{
+  if(joystick.move(e))return;if(drag?.id!==e.pointerId)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(orbit){orbit.azimuth=Math.max(-1.35,Math.min(1.35,orbit.azimuth-dx*.007));orbit.elevation=Math.max(-.22,Math.min(.94,orbit.elevation+dy*.006));setOrbit()}
+  else if(!selected)rotate(dx*1.45,dy*1.45);
+  drag.x=e.clientX;drag.y=e.clientY
+ });
+ canvas.addEventListener("wheel",e=>{if(!orbit)return;e.preventDefault();orbit.radius=Math.max(fitGame()*.78,Math.min(fitGame()*1.6,orbit.radius*Math.exp(e.deltaY*.001)));setOrbit()},{passive:false});
  for(const evt of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(evt,e=>{joystick.end(e);if(drag?.id===e.pointerId)drag=null});
  scene.onBeforeRenderObservable.add(()=>{
   const dt=Math.min(engine.getDeltaTime(),50)*.001;room.updateDoor(camera.position,dt);
   const up=keys.has("KeyW")||keys.has("ArrowUp"),down=keys.has("KeyS")||keys.has("ArrowDown"),left=keys.has("KeyA")||keys.has("ArrowLeft"),right=keys.has("KeyD")||keys.has("ArrowRight");
   let x=Number(right)-Number(left)+joystick.x,z=Number(up)-Number(down)-joystick.y;
   const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}
+  if(paying){positionPayment();return}
   keyGame.update(dt,x,z);
   if(selected)return;
   camera.position.y=1.62;camera.rotation.x=Math.max(-pitch,Math.min(pitch,camera.rotation.x));
@@ -154,7 +206,8 @@ async function init(){
    if(frames===30)setTimeout(()=>{if(document.documentElement.dataset.renderState!=="context-lost")startOptional()},500);
   }catch(e){renderFailed=true;console.error("Render failure",e);document.documentElement.dataset.renderState="failed";$("error").hidden=false;$("error").textContent="3D 화면을 표시하지 못했습니다. ("+String(e?.message||e).slice(0,160)+")";if(mobile&&!safe)setTimeout(recover,500)}
  });
- window.addEventListener("resize",()=>engine.resize());window.visualViewport?.addEventListener("resize",()=>engine.resize());
+ function resize(){engine.resize();if(orbit){orbit.radius=fitGame();setOrbit()}if(paying)positionPayment()}
+ window.addEventListener("resize",resize);window.visualViewport?.addEventListener("resize",resize);
  setTimeout(()=>{if(!frames&&!renderFailed&&document.documentElement.dataset.renderState!=="context-lost"){$("error").hidden=false;$("error").textContent="3D 화면을 불러오지 못했습니다. 새로고침해 주세요."}},12000);
 
 }

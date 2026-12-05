@@ -1,4 +1,5 @@
 import {MeshBuilder,Mesh,Vector3,TransformNode,StandardMaterial,Color3,DynamicTexture,VertexBuffer} from "@babylonjs/core";
+import {cageBars} from "./cage-geometry.js";
 export function createFactory(scene,{mobile=false,safe=false}={}){
  const mats=new Map(),labels=new Map(),parts=new Map();let unitBox=null,numberAtlas=null;
  function material(name,hex,alpha=1,glow=0){const key=name+hex+alpha+glow;if(mats.has(key))return mats.get(key);const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.FromHexString(hex);const gloss=name==="metal"?.72:name.includes("cabinet")||name==="locker"?.27:name==="glass"?.65:name==="toy"?.06:.20;m.specularColor=new Color3(gloss,gloss,gloss);m.specularPower=name==="glass"?112:name==="metal"?90:52;m.alpha=alpha;if(alpha<1){m.backFaceCulling=false;m.separateCullingPass=true;}if(glow)m.emissiveColor=m.diffuseColor.scale(glow);mats.set(key,m);return m}
@@ -32,12 +33,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
   }
   const mesh=proto.clone(name,parent,true);mesh.setEnabled(true);mesh.isVisible=true;mesh.checkCollisions=false;return mesh;
  }
- function lattice(parent,mat){
-  const s=.105,t=.009,q=s/2,a=[];
-  for(const i of [-1,1])for(const j of [-1,1]){a.push([s,t,t,0,i*q,j*q],[t,s,t,i*q,0,j*q],[t,t,s,i*q,j*q,0])}
-  for(const i of [-1,1])a.push([s,t,t,0,i*q,0],[t,s,t,0,0,i*q]);
-  return sharedPart(parent,"cage lattice",a,mat);
- }
+ function lattice(parent,mat){return sharedPart(parent,"cage lattice",cageBars(),mat)}
  function cage(root,x,y,z,i){const m=i%2?pink:yellow;const s=.105,t=.011;for(const a of (mobile?[-1,1]:[-1,0,1]))for(const b of [-1,1]){box(root,"lattice",s,t,t,x,y+b*s/2,z+a*s/2,m);box(root,"lattice",t,s,t,x+a*s/2,y,z+b*s/2,m);box(root,"lattice",t,t,s,x+b*s/2,y+a*s/2,z,m)}box(root,"eraser",.068,.035,.065,x,y,z,white);box(root,"number plate",.071,.004,.039,x,y+.057,z,m);const tag=label(root,String(i+1).padStart(2,"0"),.061,.030,x,y+.060,z,i%2?"#f48bb5":"#f6cf45","#302d2b");tag.rotation.x=Math.PI/2;}
  function machine(cfg){const root=new TransformNode(cfg.name,scene);root.position.set(cfg.x,0,cfg.z);root.rotation.y=cfg.rot||0;const accent=material("cabinet",cfg.color);const w=cfg.type==="mini"?.65:.93,h=cfg.type==="mini"?1.48:1.88,d=.76;
  box(root,"base",w,.64,d,0,.32,0,accent,true);box(root,"front service panel",w-.06,.53,.016,0,.345,-.389,accent);for(const x of [-w/2+.032,w/2-.032])box(root,"panel edge",.009,.51,.009,x,.345,-.401,metal);box(root,"kick",w-.05,.075,d+.01,0,.065,0,dark);box(root,"top",w,.20,d,0,h-.1,0,accent,true);box(root,"header lower trim",w-.02,.014,.025,0,h-.19,-.386,white);box(root,"back",w,h-.80,.045,0,(h+.44)/2,.36,white,true);
@@ -62,7 +58,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
   const pinkBody=material("locker cabinet","#d88db8"),body=material("locker pearl cabinet","#f1eef4"),liner=material("locker interior","#f5f3f8");
   const glassMat=material("locker glass","#e5f2f5",.07),neon=material("locker pink LED","#f77ad5",1,.75),green=material("control green LED","#84fbc6",1,.75);
   const blue=material("payment blue display","#2b4c70",1,.28),screen=material("payment screen","#333a46");
-  const cell=.29,base=.14,d=.494,bankW=4*cell,mainW=.93,gameBase=.795,gameTop=1.59,topH=.29,fullH=1.88;
+  const cell=.29,base=.14,d=.456,bankW=4*cell,mainW=.84,gameBase=.795,gameTop=1.50,topH=.38,fullH=1.88;
   function rootAt(name,x,zz=z){const root=new TransformNode(name,scene);root.position.set(x,0,zz);return root}
   const pedestal=rootAt("shared payment cabinet",center);
   box(pedestal,"shared pink body",mainW,gameBase,d,0,gameBase/2,0,pinkBody,true);
@@ -70,7 +66,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
   box(pedestal,"kick",.90,.055,d+.012,0,.027,0,dark);
   box(pedestal,"payment mounting plate",.22,.15,.023,.19,.60,-d/2-.020,metal);
   box(pedestal,"payment terminal",.19,.12,.026,.19,.60,-d/2-.037,screen);
-  box(pedestal,"payment screen",.143,.071,.006,.19,.619,-d/2-.053,blue);
+  const paymentScreen=box(pedestal,"payment screen",.143,.071,.006,.19,.619,-d/2-.053,blue);
   for(let i=0;i<3;i++)box(pedestal,"payment button",.031,.018,.006,.142+i*.048,.568,-d/2-.054,white);
   box(pedestal,"bill acceptor",.14,.105,.023,-.18,.60,-d/2-.021,dark);
   box(pedestal,"bill slot",.10,.011,.008,-.18,.622,-d/2-.037,metal);
@@ -78,7 +74,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
   box(pedestal,"service keyway",.018,.025,.008,.35,.32,-d/2-.020,metal);
   box(pedestal,"shared header",mainW,.040,.025,0,gameBase-.020,-d/2-.008,pinkBody);
   for(const cab of [left,right]){
-   cab.root.position.y=gameBase;cab.root.scaling.set(.5,.795/1.88,.65);cab.height=gameTop;cab.compact=true;
+   cab.root.position.y=gameBase;cab.root.scaling.set(.84/1.86,.705/1.88,.60);cab.height=gameTop;cab.compact=true;
    // Retain both independently controllable modules, no full-size GLB overlay.
    box(cab.root,"green control LED",.91,.012,.014,0,.675,-.54,green);
   }
@@ -129,7 +125,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
    for(const sign of [-1,1]){box(root,"locker side",.016,topH,d,sign*(w/2-.008),y,0,body);box(root,"locker shelf",w,.016,d,0,y+sign*(topH/2-.008),0,liner)}
    const record=locker(root,n,0,y,w,topH);banks[i].cells.push(record);
   }
-  return {banks,cells};
+  return {banks,cells,paymentScreen,pedestal};
  }
  function kuji(cfg){const root=new TransformNode(cfg.name,scene);root.position.set(cfg.x,0,cfg.z);const m=material("counter",cfg.color);box(root,"counter",2.0,.92,.82,0,.46,0,m,true);box(root,"top",2.08,.06,.88,0,.95,0,white);box(root,"display back",2.0,1.05,.07,0,1.46,.36,m,true);for(let row=0;row<2;row++){box(root,"shelf",1.95,.045,.38,0,1.03+row*.43,.14,white);for(let i=0;i<5;i++){const p=material("gift",["#d9a9d9","#c9dfea","#f0cda7"][i%3]);box(root,"prize package",.25,.29,.20,(i-2)*.35,1.20+row*.43,.12,p)}}label(root,"KUJI / PRIZE DRAW",1.9,.16,0,1.92,.30,"#a990c5","#ffffff");return {...cfg,root,front:new Vector3(0,0,-1),height:1.92}}
  return {box,material,label,lattice,machine,keyLockerZone,kuji};

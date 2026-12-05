@@ -1,11 +1,12 @@
-import {TransformNode,MeshBuilder,Vector3} from "@babylonjs/core";
-import {newRound,start,advance,aim,chute} from "./key-logic.js";
+import {TransformNode,MeshBuilder,Vector3,Quaternion} from "@babylonjs/core";
+import {makePhysics,start,step,aim,chute,purchase} from "./key-physics.js";
+import {guards,tray,cageScale} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
 const fmt=n=>String(n).padStart(2,"0");
 export function createKeyGame(scene,f,machines,lockerCells){
  const inventory=new Set(),claimed=new Set(),games=new Map();
  const metal=f.material("metal","#c1c9d3"),white=f.material("ivory","#f7f0f4"),black=f.material("trim","#5e5067");
- const gold=f.material("key brass metal","#c5a65b"),yellow=f.material("cage","#f6cf45"),pink=f.material("cage pink","#f48bb5");
+ const gold=f.material("key silver metal","#d1d5d9"),yellow=f.material("cage","#f6cf45"),pink=f.material("cage pink","#f48bb5");
  const group=(name,parent)=>{const g=new TransformNode(name,scene);g.parent=parent;g.metadata={gameplay:true};return g};
  const box=(parent,name,w,h,d,x,y,z,m)=>f.box(parent,name,w,h,d,x,y,z,m);
  const cylinder=(parent,name,diameter,height,x,y,z,m)=>{const o=MeshBuilder.CreateCylinder(name,{diameter,height,tessellation:12},scene);o.parent=parent;o.position.set(x,y,z);o.material=m;return o};
@@ -14,37 +15,49 @@ export function createKeyGame(scene,f,machines,lockerCells){
   o.rotationQuaternion=null;o.rotation.z=-Math.atan2(d.x,d.y);o.rotation.x=Math.atan2(d.z,Math.hypot(d.x,d.y));return o;
  }
  function build(cab,index){
-  const s=newRound(Array.from({length:25},(_,i)=>index*25+i+1));
+  const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1));
   const root=group("key gameplay",cab.root),cages=new Map();
-  // Tray with an actual opening at the front-left; independent from the cabinet shell.
-  box(root,"tray rear",.84,.045,.45,0,.69,.125,white);
-  box(root,"tray front right",.60,.045,.21,.12,.69,-.205,white);
-  box(root,"tray left rim",.055,.045,.21,-.3925,.69,-.205,white);
-  box(root,"chute dark bottom",.18,.02,.20,chute.x,.46,chute.z,black);
+  for(const [i,a] of tray.entries())box(root,"tray "+i,...a,i===3?black:white);
+  const acrylic=f.material("chute acrylic glass","#edf9ff",.15);
+  for(const a of guards){box(root,"chute acrylic guard",...a,acrylic);const [w,h,d,x,y,z]=a;box(root,"polished acrylic rim",w,.005,d,x,y+h/2,z,acrylic)}
   box(root,"chute wall rear",.19,.18,.018,chute.x,.57,-.105,black);
   for(const c of s.cages){
    const g=group("cage "+fmt(c.number),root),m=c.number%2?yellow:pink;
-   g.scaling.setAll(.58);f.lattice(g,m);
+   g.scaling.setAll(cageScale);f.lattice(g,m);
    box(g,"eraser",.065,.033,.055,0,-.021,0,white);
    const eraser=f.label(g,fmt(c.number),.05,.025,0,-.003,0,"#ffffff","#292929");eraser.rotation.x=Math.PI/2;
    box(g,"number plate",.068,.004,.038,0,.055,0,m);
    const tag=f.label(g,fmt(c.number),.061,.030,0,.059,0,c.number%2?"#f6cf45":"#f48bb5","#302d2b");tag.rotation.x=Math.PI/2;
-   box(g,"key bow",.018,.004,.015,-.018,.002,.011,gold);
-   box(g,"key blade",.035,.004,.009,.007,.002,.011,gold);box(g,"key tooth",.008,.004,.014,.019,.002,.016,gold);
+   // Silver ring passes through an outside lattice rail; key protrudes outside the cage.
+   const ring=MeshBuilder.CreateTorus("key attachment ring",{diameter:.025,thickness:.0038,tessellation:12},scene);ring.parent=g;ring.position.set(.059,-.013,0);ring.rotation.x=Math.PI/2;ring.material=gold;
+   const bow=MeshBuilder.CreateTorus("key bow",{diameter:.031,thickness:.008,tessellation:12},scene);bow.parent=g;bow.position.set(.078,-.017,0);bow.material=gold;
+   box(g,"key blade",.060,.006,.016,.111,-.017,0,gold);
+   for(const [x,z,h] of [[.119,.011,.012],[.130,.014,.017],[.139,.010,.009]])box(g,"key tooth",.007,.006,h,x,-.017,z,gold);
+   box(g,"key groove",.038,.002,.003,.111,-.0135,-.003,black);
    cages.set(c.number,g);
   }
   for(const x of [-.38,.38])box(root,"gantry fixed rail",.015,.018,.59,x,1.60,0,metal);
   const bridge=group("gantry bridge",root);box(bridge,"cross rail",.81,.022,.024,0,1.58,0,metal);
   const carriage=group("moving carriage",bridge);box(carriage,"carriage",.13,.068,.11,0,1.535,0,pink);
   const wire=box(carriage,"claw cable",.006,1,.006,0,1.48,0,black);
-  const head=group("claw head",root);head.scaling.setAll(.60);cylinder(head,"claw motor",.052,.065,0,.01,0,metal);cylinder(head,"claw collar",.073,.02,0,-.035,0,metal);
+  const head=group("claw head",root);head.scaling.setAll(.60);
+  const accent=f.material("claw anodized pink metal","#bf568d");
+  cylinder(head,"motor barrel",.061,.070,0,.014,0,metal);
+  cylinder(head,"upper metal flange",.071,.013,0,.051,0,metal);
+  cylinder(head,"motor accent band",.066,.021,0,.019,0,accent);
+  cylinder(head,"lower collar",.075,.020,0,-.032,0,metal);
+  cylinder(head,"sliding piston",.021,.064,0,-.045,0,metal);
+  cylinder(head,"actuator yoke",.055,.014,0,-.075,0,accent);
+  const loop=MeshBuilder.CreateTorus("claw suspension eye",{diameter:.027,thickness:.005,tessellation:12},scene);loop.parent=head;loop.position.y=.071;loop.rotation.x=Math.PI/2;loop.material=metal;
   const arms=[];
   for(let i=0;i<3;i++){
    const pivot=group("claw pivot "+i,head);pivot.rotation.y=i*Math.PI*2/3;
    const finger=group("claw finger",pivot);finger.position.x=.027;finger.position.y=-.035;
-   rod(finger,"claw upper", [0,0,0],[.033,-.048,0],.012,metal);
-   rod(finger,"claw lower",[.033,-.048,0],[.015,-.108,0],.010,metal);
-   rod(finger,"claw tip",[.015,-.108,0],[-.010,-.118,0],.008,metal);arms.push(finger);
+   const curve=[[0,0],[.020,-.020],[.038,-.042],[.043,-.065],[.038,-.090],[.026,-.112],[.018,-.125]].map(([x,y])=>new Vector3(x,y,0));
+   const tube=MeshBuilder.CreateTube("curved stainless finger",{path:curve,radius:.006,tessellation:8,cap:MeshBuilder.CAP_ALL},scene);tube.parent=finger;tube.scaling.z=.55;tube.material=metal;
+   rod(pivot,"claw upper linkage",[.030,.012,0],[.043,-.061,0],.010,metal);
+   const screw=cylinder(finger,"pivot rivet",.016,.009,0,0,0,metal);screw.rotation.x=Math.PI/2;
+   arms.push(finger);
   }
   return {cab,s,cages,bridge,carriage,wire,head,arms};
  }
@@ -52,8 +65,8 @@ export function createKeyGame(scene,f,machines,lockerCells){
  function visual(g){
   const s=g.s;g.bridge.position.z=s.z;g.carriage.position.x=s.x;
   g.head.position.set(s.x,s.y,s.z);g.wire.scaling.y=Math.max(.02,1.50-s.y);g.wire.position.y=(1.50+s.y)/2;
-  for(const arm of g.arms)arm.rotation.z=.40-s.grip*.80;
-  for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.x,c.y,c.z);o.rotation.y=c.angle}
+  for(const arm of g.arms)arm.rotation.z=.48-s.grip*.92;
+  for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);o.rotationQuaternion=new Quaternion(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w)}
  }
  for(const g of games.values())visual(g);
  let selected=null,lastNotice="",dirty=true;
@@ -72,10 +85,10 @@ export function createKeyGame(scene,f,machines,lockerCells){
   const g=games.get(selected),playing=!!g,locker=selected?.type==="locker";
   $("key-panel").hidden=!playing&&!locker;
   $("key-actions").hidden=!playing;$("locker-grid").hidden=!locker;
-  $("key-count").textContent="열쇠 "+(inventory.size?[...inventory].sort((a,b)=>a-b).map(fmt).join(" · "):"—")+"   |   경품 "+claimed.size;
+  $("key-count").textContent=(playing?"남은 횟수 "+g.s.credits+"회  |  ":"")+"열쇠 "+(inventory.size?[...inventory].sort((a,b)=>a-b).map(fmt).join(" · "):"—")+"   |   경품 "+claimed.size;
   $("key-result").textContent=playing?(g.s.notice||lastNotice):lastNotice;
-  $("drop").disabled=!g||g.s.phase!=="idle"||!g.s.cages.some(c=>c.active);
-  $("drop").textContent=g&&g.s.phase!=="idle"?"뽑는 중":g&&!g.s.cages.some(c=>c.active)?"상자 없음":"뽑기";
+  $("drop").disabled=!g||g.s.phase!=="idle"||g.s.credits<=0||!g.s.cages.some(c=>c.active);
+  $("drop").textContent=g&&g.s.phase!=="idle"?"뽑는 중":g&&!g.s.cages.some(c=>c.active)?"상자 없음":g&&g.s.credits<=0?"횟수 소진":"뽑기";
   $("exit").disabled=!!g&&g.s.phase!=="idle";
  }
  function enter(cab){selected=cab;lastNotice="";dirty=true;if(cab.type==="locker")updateLockerButtons();refresh()}
@@ -86,12 +99,12 @@ export function createKeyGame(scene,f,machines,lockerCells){
  function update(dt,x,z){
   const g=games.get(selected);
   if(g){
-   const old=g.s.phase;aim(g.s,x,z,dt);advance(g.s,dt);visual(g);
-   if(g.s.won!==null){inventory.add(g.s.won);g.s.won=null;dirty=true}
+   const old=g.s.phase;aim(g.s,x,z,dt);step(g.s,dt);visual(g);
+   if(g.s.won.length){for(const n of g.s.won)inventory.add(n);g.s.won.length=0;dirty=true}
    if(old!==g.s.phase)dirty=true;
   }
   for(const cell of lockerCells)if(cell.open&&!cell.taken){cell.openTime+=dt;cell.door.rotation.y=Math.min(1.5,cell.openTime*2.8);if(cell.openTime>.95){cell.prize.setEnabled(false);cell.taken=true}}
   if(dirty){refresh();dirty=false}
  }
- return {enter,leave,busy,drop,update,hasGame:c=>games.has(c)};
+ return {enter,leave,busy,drop,update,hasGame:c=>games.has(c),buy:(c,n)=>{const g=games.get(c);return !!g&&purchase(g.s,n)},credits:c=>games.get(c)?.s.credits??0};
 }
