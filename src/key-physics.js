@@ -17,10 +17,10 @@ function railShape(w,h,d){return shapeFilter(new Box(vec(w/2,h/2,d/2)),LATTICE,F
 export const packages=[{count:1,price:1000},{count:3,price:3000},{count:6,price:5000},{count:12,price:10000}];
 export function purchase(s,count){if(!packages.some(p=>p.count===count))return false;s.credits+=count;return true}
 export function makePhysics(numbers){
- const world=new World({gravity:vec(0,-9.81/cabinetScale,0),allowSleep:true});world.broadphase=new SAPBroadphase(world);world.solver.iterations=24;world.narrowphase.enableFrictionReduction=true;world.solver.tolerance=.0005;world.defaultContactMaterial.friction=.43;world.defaultContactMaterial.restitution=.008;world.defaultContactMaterial.contactEquationStiffness=2e5;world.defaultContactMaterial.contactEquationRelaxation=8;world.defaultContactMaterial.frictionEquationStiffness=1e5;world.defaultContactMaterial.frictionEquationRelaxation=6;
+ const world=new World({gravity:vec(0,-9.81/cabinetScale,0),allowSleep:true});world.broadphase=new SAPBroadphase(world);world.solver.iterations=32;world.narrowphase.enableFrictionReduction=true;world.solver.tolerance=.0005;world.defaultContactMaterial.friction=.43;world.defaultContactMaterial.restitution=0;world.defaultContactMaterial.contactEquationStiffness=2e5;world.defaultContactMaterial.contactEquationRelaxation=8;world.defaultContactMaterial.frictionEquationStiffness=1e5;world.defaultContactMaterial.frictionEquationRelaxation=6;
  const plastic=new Material("plastic"),steel=new Material("steel"),deck=new Material("deck");
- world.addContactMaterial(new ContactMaterial(plastic,plastic,{friction:.35,restitution:0,contactEquationStiffness:3e5,contactEquationRelaxation:6}));
- world.addContactMaterial(new ContactMaterial(plastic,deck,{friction:.48,restitution:0,contactEquationStiffness:3e5,contactEquationRelaxation:6}));
+ world.addContactMaterial(new ContactMaterial(plastic,plastic,{friction:.39,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
+ world.addContactMaterial(new ContactMaterial(plastic,deck,{friction:.48,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
  world.addContactMaterial(new ContactMaterial(plastic,steel,{friction:.42,restitution:0,contactEquationStiffness:2e5,contactEquationRelaxation:7}));
  function solid([w,h,d,x,y,z]){const b=new Body({mass:0,material:deck,collisionFilterGroup:DECK,collisionFilterMask:BULK|FINGER|KEY|DETAIL,shape:shapeFilter(new Box(vec(w/2,h/2,d/2)),DECK,BULK|FINGER|KEY|DETAIL),position:vec(x,y,z)});world.addBody(b)}
  for(const a of [...tray,...guards,[.025,.85,.68,-.423,1.10,0],[.025,.85,.68,.423,1.10,0],[.84,.85,.025,0,1.10,.335],[.84,.85,.025,0,1.10,-.345],[.20,.27,.015,chute.x,.575,-.333],[.20,.27,.015,chute.x,.575,-.110],[.015,.27,.23,-.377,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
@@ -36,7 +36,7 @@ export function makePhysics(numbers){
   for(const [w,h,d,x,y,z] of keySpecs)b.addShape(shapeFilter(new Box(vec(w*cageScale/2,h*cageScale/2,d*cageScale/2)),LATTICE,FINGER),vec(x*cageScale,y*cageScale,z*cageScale));
   const [ew,eh,ed,ex,ey,ez]=eraserSpec.map(v=>v*cageScale);
   b.addShape(railShape(ew,eh,ed),vec(ex,ey,ez));
-  world.addBody(b);return {number,body:b,active:true,lastSafe:b.position.clone(),lastRotation:b.quaternion.clone(),quiet:0,restPosition:b.position.clone(),restRotation:b.quaternion.clone(),frozen:false,restMass:b.mass,supports:[],key:null,keyJoint:null,detail:false};
+  world.addBody(b);return {number,body:b,active:true,lastSafe:b.position.clone(),lastRotation:b.quaternion.clone(),quiet:0,restPosition:b.position.clone(),restRotation:b.quaternion.clone(),frozen:false,restMass:b.mass,supports:[],restAge:0,restWindow:null,key:null,keyJoint:null,detail:false};
  });
  const fingers=Array.from({length:3},(_,i)=>Array.from({length:curve.length-2},(_,j)=>{const b=new Body({mass:0,type:Body.KINEMATIC,material:steel,shape:shapeFilter(new Sphere(.0036),FINGER,BULK|LATTICE),collisionFilterGroup:FINGER,collisionFilterMask:BULK|LATTICE});world.addBody(b);return b}));
  const s={world,cages,fingers,phase:"idle",time:0,x:home.x,y:home.y,z:home.z,grip:0,credits:0,won:[],notice:"",hook:null,attempts:0,accumulator:0,gripTried:false,angles:[openAngle,openAngle,openAngle],contacts:[],settled:false,quietTime:0,anchors:[],stats:{hooks:0,peakLift:0,slips:0,graspCounts:[0,0,0,0]},fingerContacts:[],entries:new Map(),previousTips:[],releaseAngles:null,statsExtra:{hole:0,key:0,friction:0,recoveries:0}};
@@ -62,10 +62,11 @@ export function start(s){
  s.credits--;s.attempts++;s.gripTried=false;s.contacts=[];s.angles.fill(openAngle);s.notice="";s.fromX=s.x;s.fromZ=s.z;s.phase="descend";s.time=0;
  let top=.747;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.075)top=Math.max(top,p.y+.030)}
  s.grabY=clamp(top+0.05,.78,1.15);s.entries.clear();s.previousTips=[];s.releaseAngles=null;s.quietTime=0;s.settled=false;s.fingerContacts=[];
- for(const c of s.cages)if(c.active&&Math.hypot(c.body.position.x-s.x,c.body.position.z-s.z)<.16)thaw(c);return true;
+ // Wake on measured finger pressure or a retained contact, not just horizontal proximity.
+ return true;
 }
-function thaw(c){if(c.frozen){c.body.type=Body.DYNAMIC;c.body.mass=c.restMass*(c.key?.massShare?1-c.key.massShare:1);c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;if(c.key){c.key.type=Body.DYNAMIC;c.key.mass=c.restMass*c.key.massShare;c.key.updateMassProperties();c.key.aabbNeedsUpdate=true}c.frozen=false}c.quiet=0;c.body.wakeUp();c.key?.wakeUp()}
-function freeze(c,supports=[]){c.supports=supports;if(c.frozen)return;c.body.velocity.setZero();c.body.angularVelocity.setZero();c.body.type=Body.STATIC;c.body.mass=0;c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;c.body.sleep();if(c.key){c.key.velocity.setZero();c.key.angularVelocity.setZero();c.key.type=Body.STATIC;c.key.mass=0;c.key.updateMassProperties();c.key.sleep()}c.frozen=true}
+function thaw(c){if(c.frozen){c.body.type=Body.DYNAMIC;c.body.mass=c.restMass*(c.key?.massShare?1-c.key.massShare:1);c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;if(c.key){c.key.type=Body.DYNAMIC;c.key.mass=c.restMass*c.key.massShare;c.key.updateMassProperties();c.key.aabbNeedsUpdate=true}c.frozen=false;if(c.keyJoint)c.keyJoint.enable()}c.quiet=0;c.restAge=0;c.restWindow=null;c.body.wakeUp();c.key?.wakeUp()}
+function freeze(c,supports=[]){c.supports=supports;if(c.frozen)return;c.body.velocity.setZero();c.body.angularVelocity.setZero();c.body.type=Body.STATIC;c.body.mass=0;c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;c.body.sleep();if(c.key){c.key.velocity.setZero();c.key.angularVelocity.setZero();c.key.type=Body.STATIC;c.key.mass=0;c.key.updateMassProperties();c.key.sleep();c.keyJoint?.disable()}c.frozen=true}
 function activateKey(s,c){
  if(c.key)return;
  const b=c.body,m=c.restMass*.28;b.mass=c.restMass-m;b.updateMassProperties();
@@ -206,8 +207,20 @@ if(s.phase==="idle"&&s.settled)return;
  else if(s.phase==="return"){s.x=mix(chute.x,home.x,t(.75));s.z=mix(chute.z,home.z,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
  // Only use detailed cage rails around an actually lifted cage; resting piles retain stable bulk contact.
  for(const c of s.cages)if(c.active){const held=s.hook?.groups.some(h=>h.c===c);const near=s.cages.some(n=>n!==c&&n.active&&c.body.position.distanceTo(n.body.position)<.10);if(held&&near&&c.body.position.y>.82)detailCollision(c,true);else if(c.detail&&!near)detailCollision(c,false);}
+ // Propagate support removal before solving: no floating frozen stacks.
+ const owners=new Map(s.cages.filter(c=>c.active).flatMap(c=>c.key?[[c.body,c],[c.key,c]]:[[c.body,c]]));
+ for(let pass=0;pass<3;pass++)for(const c of s.cages)if(c.active&&c.frozen&&c.supports.some(b=>{const n=owners.get(b);return n?n!==c&&!n.frozen&&n.body.sleepState!==Body.SLEEPING:!s.world.bodies.includes(b)}))thaw(c);
+ const prior=new Map();for(const c of s.cages)if(c.active&&!c.frozen){prior.set(c.body,c.body.velocity.clone());if(c.key)prior.set(c.key,c.key.velocity.clone())}
  moveFingers(s,dt);updateGrip(s,dt);s.world.step(dt);
- const supported=new Set(),supports=new Map();const byBody=new Map(s.cages.filter(c=>c.active).flatMap(c=>c.key?[[c.body,c],[c.key,c]]:[[c.body,c]]));for(const eq of s.world.contacts){if(eq.ni.y<-.5){supported.add(eq.bi);const a=supports.get(eq.bi)||[];a.push(eq.bj);supports.set(eq.bi,a)}if(eq.ni.y>.5){supported.add(eq.bj);const a=supports.get(eq.bj)||[];a.push(eq.bi);supports.set(eq.bj,a)}const a=byBody.get(eq.bi),b=byBody.get(eq.bj);if(a?.frozen&&b&&!b.frozen&&b.body.velocity.length()>.12)thaw(a);if(b?.frozen&&a&&!a.frozen&&a.body.velocity.length()>.12)thaw(b)}
+ const supported=new Set(),supports=new Map(),byBody=owners;
+ function support(body,base){const c=byBody.get(body),n=byBody.get(base);if(!c||c===n||body!==c.body)return;supported.add(body);const list=supports.get(body)||[];if(!list.includes(base))list.push(base);supports.set(body,list)}
+ for(const eq of s.world.contacts){
+  if(eq.ni.y<-.5)support(eq.bi,eq.bj);if(eq.ni.y>.5)support(eq.bj,eq.bi);
+  const a=byBody.get(eq.bi),b=byBody.get(eq.bj);if(a===b)continue;
+  // Only incoming motion can wake a resting neighbor. Solver-generated rebound is not a new hit.
+  if(a?.frozen&&b&&!b.frozen&&(prior.get(eq.bj)?.dot(eq.ni)??0)<-.10)thaw(a);
+  if(b?.frozen&&a&&!a.frozen&&(prior.get(eq.bi)?.dot(eq.ni)??0)>.10)thaw(b);
+ }
  // Remove numerical energy spikes from compound contacts, not ordinary gravity-driven motion.
  for(const c of s.cages){if(!c.active)continue;const b=c.body,v=b.velocity,w=b.angularVelocity;if(v.length()>4)v.scale(4/v.length(),v);if(w.length()>20)w.scale(20/w.length(),w)}
  for(const c of s.cages){if(!c.active)continue;const p=c.body.position;
@@ -219,13 +232,22 @@ if(s.phase==="idle"&&s.settled)return;
    // Exceptional numerical escape: restore the last valid supported pose, not a new airborne spawn.
    s.statsExtra.recoveries++;releaseCage(s,c);thaw(c);detailCollision(c,false);body.position.copy(c.lastSafe);body.quaternion.copy(c.lastRotation);if(c.key){c.key.position.copy(body.pointToWorldFrame(keyCenter));c.key.quaternion.copy(body.quaternion);c.key.velocity.setZero();c.key.angularVelocity.setZero();c.key.aabbNeedsUpdate=true}body.velocity.setZero();body.angularVelocity.setZero();body.aabbNeedsUpdate=true;body.wakeUp();
   }else{
-   if(c.frozen){if(c.supports.some(b=>{const other=byBody.get(b);return other?!other.frozen&&other.body.sleepState!==Body.SLEEPING:!s.world.bodies.includes(b)}))thaw(c);else continue;}
+   if(c.frozen)continue;
+   const held=s.hook?.groups.some(h=>h.c===c);
+   const bases=supports.get(body)||[];
+   // Static deck or genuinely settled lower cage, never an unsupported or self-owned key.
+   const grounded=bases.some(b=>{const n=byBody.get(b);return n?n!==c&&(n.frozen||n.body.sleepState===Body.SLEEPING):b.type===Body.STATIC});
    const speed=body.velocity.length(),spin=body.angularVelocity.length();
-   const stable=body.position.distanceTo(c.restPosition)<.004&&Math.abs(body.quaternion.x*c.restRotation.x+body.quaternion.y*c.restRotation.y+body.quaternion.z*c.restRotation.z+body.quaternion.w*c.restRotation.w)>.9985;
-   if(!s.hook?.groups.some(h=>h.c===c)&&supported.has(body)&&stable&&speed<.22&&spin<1.0&&(!c.key||c.key.velocity.length()<.20&&c.key.angularVelocity.length()<1.5)){
-    c.quiet+=dt;
-    if(c.quiet>.40){c.lastSafe.copy(p);c.lastRotation.copy(body.quaternion);if(s.phase==="idle")freeze(c,supports.get(body)||[]);else body.sleep()}
-   }else if(body.sleepState!==Body.SLEEPING){c.quiet=0;c.restPosition.copy(p);c.restRotation.copy(body.quaternion)}
+   // Assess the whole pose envelope over time; transient solver velocities alone do not reset sleep.
+   const q=body.quaternion;
+   if(!held&&grounded&&speed<.30&&spin<2.0){
+    if(!c.restWindow)c.restWindow={p:body.position.clone(),q:q.clone(),k:c.key?.position.clone(),kq:c.key?.quaternion.clone()};
+    const r=c.restWindow,d=body.position.distanceTo(r.p),angle=2*Math.acos(Math.min(1,Math.abs(q.x*r.q.x+q.y*r.q.y+q.z*r.q.z+q.w*r.q.w)));
+    const keyStable=!c.key||!r.k||c.key.position.distanceTo(r.k)<.004&&Math.abs(c.key.quaternion.x*r.kq.x+c.key.quaternion.y*r.kq.y+c.key.quaternion.z*r.kq.z+c.key.quaternion.w*r.kq.w)>.995;
+    if(d<.004&&angle<.09&&keyStable)c.restAge+=dt;else{c.restAge=0;c.restWindow=null}
+    if(c.restAge>.35){c.lastSafe.copy(p);c.lastRotation.copy(q);freeze(c,bases);s.statsExtra.restLocks=(s.statsExtra.restLocks||0)+1}
+   }else{c.restAge=0;c.restWindow=null}
+
   }
  }
  if(s.phase==="idle")s.settled=s.cages.every(c=>!c.active||c.frozen||c.body.sleepState===Body.SLEEPING&&(!c.key||c.key.sleepState===Body.SLEEPING));
