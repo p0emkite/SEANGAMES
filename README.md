@@ -1,4 +1,4 @@
-# SEANGAMES · Arcade v0.4.1
+# SEANGAMES · Arcade v0.4.2
 
 3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; no actual prize draws, accounts or payments yet.
 
@@ -27,3 +27,7 @@ WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift 
 - src/style.css: overlays and mobile controls
 
 Space dimensions 10 x 14 m; ceiling 3 m. Exterior landing is decorative, with a map boundary. First original GLB cabinet asset, not a scanned or hand-sculpted production model. Numbered cages, collision and gameplay modules are separate. Static cabinet shadows are cached until physical gameplay is introduced. Supabase is intentionally deferred. Browser build/render testing is required before release.
+
+## Poly Haven materials
+
+`npm run build` runs `npm run assets:polyhaven` first. Downloads the two selected CC0 sources at 4K, prepares 4K WebP albedo and 2K normal/roughness maps, and serves them locally. Floor albedo is whitened while retaining fine source detail. Generated maps are ignored by Git; a missing download keeps procedural fallback. For local development run `npm run assets:polyhaven` before `npm run dev`. Inspect `<html data-polyhaven-wall=... data-polyhaven-floor=...>` in DevTools to distinguish loaded from fallback. See ASSET_LICENSES.md.

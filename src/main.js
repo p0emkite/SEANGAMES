@@ -4,6 +4,7 @@ import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,HavokPlugin} from "@b
 import HavokPhysics from "@babylonjs/havok";
 import {createFactory} from "./machines.js";
 import {createRoom} from "./room.js";
+import {installPolyHaven} from "./polyhaven.js";
 import {setupGraphics,upgradeMaterials,installCabinetModels} from "./graphics.js";
 const $=id=>document.getElementById(id);
 $("game-version").textContent=`v${version}`;
@@ -81,6 +82,8 @@ async function init(){
  });
  syncUI();canvas.focus();
  engine.runRenderLoop(()=>scene.render());window.addEventListener("resize",()=>engine.resize());
+ // Load prepared local textures without delaying navigation. Keep a diagnostic in DevTools, not a new HUD.
+ installPolyHaven(scene).then(status=>{document.documentElement.dataset.polyhavenWall=status.wall?"loaded":"fallback";document.documentElement.dataset.polyhavenFloor=status.floor?"loaded":"fallback";console.info("Poly Haven surfaces",status)}).catch(console.warn);
  // Physics is optional at this stage. The walking collision system is independent.
  try{const hk=await HavokPhysics();scene.enablePhysics(new Vector3(0,-9.81,0),new HavokPlugin(true,hk));console.info("Havok initialized")}catch(e){console.warn("Havok unavailable; exploration remains enabled",e)}
 }

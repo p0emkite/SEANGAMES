@@ -16,3 +16,9 @@ Before importing a third-party asset, record: asset name, creator, original URL,
 - https://ambientcg.com/ — verify per-asset CC0 license.
 - https://sketchfab.com/ — verify each individual asset's license and third-party rights.
 - https://kenney.nl/support — CC0 game assets.
+
+## Poly Haven surfaces (build-time imports, configured 2026-12-05)
+
+- White Stucco — Amal Kumar, https://polyhaven.com/a/white_stucco, CC0 (https://polyhaven.com/license). Diffuse, normal GL and roughness maps; resized/packed for web. Local output public/textures/polyhaven/wall/.
+- Floor Tiles 06 — Rob Tuytel, https://polyhaven.com/a/floor_tiles_06, CC0 (https://polyhaven.com/license). Diffuse is whitened and desaturated with local luminance compensation; normal GL retained, roughness packed and adjusted for satin polish. Local output public/textures/polyhaven/floor/.
+- Original download endpoints are in tools/prepare-polyhaven.mjs. Actual download availability and generated files are reported in build logs and manifest.json. No external texture requests from players' browsers.
