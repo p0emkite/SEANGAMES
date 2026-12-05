@@ -1,5 +1,5 @@
 import {fingerPointAt,openAngle} from "./claw-geometry.js";
-import {cageScale,eraserSpec,keySpecs} from "./cage-geometry.js";
+import {cageScale,eraserSpec,keySpecs,keyHeadHole} from "./cage-geometry.js";
 const half=.0525*cageScale,bar=.0075*cageScale/2,tipRadius=.0036;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 export function apertureCrossing(a,b){
@@ -50,10 +50,10 @@ export function keyOpeningHit(s,i,angle,toLocal,toWorld){
  // Key bow is a ring in the XZ plane. Require the tip to be inside its aperture,
  // and the curved section below a real rim. No solid-key proximity award.
  const [w,h,d,x,y,z]=keySpecs[0].map(v=>v*cageScale);
- const tip=toLocal(fingerPointAt(s,i,6,angle)),cx=x-.012*cageScale,dx=tip[0]-cx,dz=tip[2]-z;
- if(Math.hypot(dx,dz)>.006*cageScale-.0015||Math.abs(tip[1]-y)>h*.5+.006)return null;
+ const tip=toLocal(fingerPointAt(s,i,6,angle)),cx=x+keyHeadHole.x*cageScale,dx=tip[0]-cx,dz=tip[2]-z;
+ if(Math.hypot(dx,dz)>keyHeadHole.radius*cageScale-tipRadius||Math.abs(tip[1]-y)>h*.5+.006)return null;
  const radial=Math.hypot(dx,dz);if(radial<.0005)return null;
- const p=[cx+dx/radial*.006*cageScale,y-h*.5,z+dz/radial*.006*cageScale],world=toWorld(p),t=toWorld(tip);
+ const p=[cx+dx/radial*keyHeadHole.radius*cageScale,y-h*.5,z+dz/radial*keyHeadHole.radius*cageScale],world=toWorld(p),t=toWorld(tip);
  if(world[1]<t[1]-.002||world[1]-t[1]>.0065)return null;
  return {i,j:6,p,angle,dist:Math.hypot(...p.map((v,k)=>v-tip[k])),score:.006,under:true,lateral:false,kind:"key"};
 }

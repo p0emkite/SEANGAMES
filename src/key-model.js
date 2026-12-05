@@ -1,8 +1,9 @@
 import {MeshBuilder,Mesh,Vector3,VertexData,TransformNode,StandardMaterial,PBRMaterial,Color3,DynamicTexture} from "@babylonjs/core";
 import earcut from "earcut";
-const outline=[[-.023,0],[-.027,-.009],[-.029,-.017],[-.025,-.025],[-.017,-.029],[-.008,-.027],[.001,-.020],[.009,-.009],[.015,0],[.009,.009],[.001,.020],[-.008,.027],[-.017,.029],[-.025,.025],[-.029,.017],[-.027,.009]];
+import {keyHeadHole} from "./cage-geometry.js";
+const outline=[[-.032,0],[-.038,-.007],[-.042,-.015],[-.040,-.023],[-.034,-.029],[-.024,-.032],[-.014,-.030],[-.004,-.024],[.006,-.014],[.015,0],[.006,.014],[-.004,.024],[-.014,.030],[-.024,.032],[-.034,.029],[-.040,.023],[-.042,.015],[-.038,.007]];
 // Center offset puts the small attachment hole on the original physical pivot.
-export const attachment=[-.012,0],holeRadius=.006;
+const attachment=[keyHeadHole.x,keyHeadHole.z],holeRadius=keyHeadHole.radius;
 function extruded(scene,name,outer,holes,thickness,mat,parent){
  const rings=[outer,...holes],flat=[],offsets=[];for(let i=0;i<rings.length;i++){if(i)offsets.push(flat.length/2);for(const p of rings[i])flat.push(...p)}
  const n=flat.length/2,pos=[],idx=[],norm=[];
@@ -19,7 +20,7 @@ export function createKeyModel(scene,f,parent,number,{mobile=false}={}){
  extruded(scene,"heart plastic shell",outline,[hole],.009,head,root);
  extruded(scene,"cut steel key blade",[[.004,-.008],[.018,-.008],[.020,-.006],[.067,-.006],[.075,-.002],[.075,.005],[.069,.009],[.060,.009],[.060,.004],[.053,.004],[.053,.011],[.046,.011],[.046,.006],[.037,.006],[.037,.009],[.004,.009]],[],.0055,metal,root);
  f.box(root,"longitudinal key groove",.043,.0008,.0025,.045,.003,-.002,dark);
- const ring=MeshBuilder.CreateTorus("metal attachment eyelet",{diameter:.014,thickness:.0017,tessellation:20},scene);ring.parent=root;ring.position.set(attachment[0],.0045,0);ring.material=metal;
+ const ring=MeshBuilder.CreateTorus("metal attachment eyelet",{diameter:.021,thickness:.0017,tessellation:20},scene);ring.parent=root;ring.position.set(attachment[0],.0045,0);ring.material=metal;
  const tag=f.label(root,String(number).padStart(2,"0"),.018,.011,-.019,.0048,.016,"#F5B7CE","#543344");tag.rotation.x=Math.PI/2;tag.isPickable=false;
  return root;
 }

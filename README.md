@@ -122,3 +122,5 @@ Validation: all 29 previous physics/geometry regressions passed in isolated Cann
 
 ## v0.7.0
 Local operator tuning (Shift+A in exploration or ?admin=1 launcher); per-machine browser storage, bounded physical force, angular travel, descent depth/speed, lift speed, transfer/release timing/height, and friction. No server authentication/global admin persistence yet. Pink translucent heart key with steel blade and small attachment eyelet; existing stable proxy retained except aperture detection. Matching locker interaction, insert/turn/door animation and actual 3D reward presentation with generated chimes. Session-only inventory, no real payments. Browser QA required.
+
+Added separate release X/Z offsets, shared head aperture/physical joint coordinates, outward locker door rotation, rotating key along its blade axis, and exploration key inventory indicator. The key head physical representation is still a simplified rim plus blade rather than the entire sculpted shell. Operator settings are local tuning, not a secure production admin role. New regression tests cover settings, physical force and one-time locker redemption.

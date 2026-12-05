@@ -1,6 +1,7 @@
 import {TransformNode,MeshBuilder,Vector3,Quaternion,Mesh,StandardMaterial,Color3} from "@babylonjs/core";
 import {makePhysics,start,step,aim,chute,purchase,prepareCabinet,configurePhysics} from "./key-physics.js";
 import {curve as fingerCurve,clampFingerAngle} from "./claw-geometry.js";
+import {canRedeem,redeem} from "./locker-rewards.js";
 import {createKeyModel} from "./key-model.js";
 import {loadSettings,saveSettings} from "./machine-settings.js";
 import {makeTrayCarpet} from "./tray-carpet.js";
@@ -91,11 +92,12 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
  }
  function claim(cell){
   if(sequence||!selected?.cells?.includes(cell)||!inventory.has(cell.number)||claimed.has(cell.number))return;
-  const key=createKeyModel(scene,f,cell.door,cell.number,{mobile});key.scaling.setAll(.42);key.rotation.y=-Math.PI/2;const lock=cell.lockPosition;key.position.copyFrom(lock.add(new Vector3(0,0,-.085)));sequence={cell,key,time:0,stage:"insert",original:cell.prize.position.clone(),rotation:cell.prize.rotation.clone()};onLockerFocus?.(cell);lastNotice=fmt(cell.number)+"번 사물함 해금 중";dirty=true;updateLockerButtons();
+  const key=createKeyModel(scene,f,cell.door,cell.number,{mobile});key.scaling.setAll(.42);key.rotationQuaternion=Quaternion.RotationAxis(Vector3.Up(),-Math.PI/2);const lock=cell.lockPosition;key.position.copyFrom(lock.add(new Vector3(0,0,-.085)));sequence={cell,key,time:0,stage:"insert",original:cell.prize.position.clone(),rotation:cell.prize.rotation.clone()};onLockerFocus?.(cell);lastNotice=fmt(cell.number)+"번 사물함 해금 중";dirty=true;updateLockerButtons();
  }
  function refresh(){
   const g=games.get(selected),playing=!!g,locker=selected?.type==="locker";
   $("key-panel").hidden=!playing&&!locker;
+  $("held-keys").hidden=!!selected||!inventory.size;$("held-keys").textContent="보유 열쇠 · "+[...inventory].sort((a,b)=>a-b).map(fmt).join(" · ");
   $("key-actions").hidden=!playing;$("locker-grid").hidden=!locker;
   $("key-count").textContent=(playing?"남은 횟수 "+g.s.credits+"회  |  ":"")+"열쇠 "+(inventory.size?[...inventory].sort((a,b)=>a-b).map(fmt).join(" · "):"—")+"   |   경품 "+claimed.size;
   $("key-result").textContent=playing?(g.s.notice||lastNotice):lastNotice;
@@ -118,13 +120,13 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
   if(sequence){
    const a=sequence,c=a.cell;a.time+=dt;const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
    if(a.stage==="insert"){a.key.position.z=c.lockPosition.z-.085+.077*ease(a.time/.48);if(a.time>=.48){a.stage="turn";a.time=0}}
-   else if(a.stage==="turn"){a.key.rotation.z=Math.PI/2*ease(a.time/.40);if(a.time>=.40){inventory.delete(c.number);claimed.add(c.number);c.open=true;a.stage="door";a.time=0;playChime(false);dirty=true}}
-   else if(a.stage==="door"){c.door.rotation.y=-1.48*ease(a.time/.65);if(a.time>=.65){a.key.dispose();a.stage="prize";a.time=0;onReward?.(c);playChime(true);$("reward-title").textContent="상품 획득!";$("reward-name").textContent=fmt(c.number)+"번 · "+c.rewardName;$("reward-overlay").hidden=false;lastNotice=fmt(c.number)+"번 상품 획득!";dirty=true}}
+   else if(a.stage==="turn"){a.key.rotationQuaternion=Quaternion.RotationAxis(Vector3.Up(),-Math.PI/2).multiply(Quaternion.RotationAxis(Vector3.Right(),Math.PI/2*ease(a.time/.40)));if(a.time>=.40){redeem(inventory,claimed,c.number);c.open=true;a.stage="door";a.time=0;playChime(false);dirty=true}}
+   else if(a.stage==="door"){c.door.rotation.y=1.48*ease(a.time/.65);if(a.time>=.65){a.key.dispose();a.stage="prize";a.time=0;onReward?.(c);playChime(true);$("reward-title").textContent="상품 획득!";$("reward-name").textContent=fmt(c.number)+"번 · "+c.rewardName;$("reward-overlay").hidden=false;lastNotice=fmt(c.number)+"번 상품 획득!";dirty=true}}
    else if(a.stage==="prize"){c.prize.rotation.y=a.rotation.y+a.time*.60;}
   }
   if(dirty){refresh();dirty=false}
  }
  function playChime(reward){try{const AudioContext=window.AudioContext||window.webkitAudioContext;if(!AudioContext)return;const ac=new AudioContext();ac.resume().catch(()=>{});const notes=reward?[523.25,659.25,783.99,1046.5]:[185,280];for(const [i,hz] of notes.entries()){const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+i*.09;o.type=reward?"sine":"triangle";o.frequency.value=hz;v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.085,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+.20);o.connect(v);v.connect(ac.destination);o.start(t);o.stop(t+.22)}setTimeout(()=>ac.close().catch(()=>{}),1000)}catch{}}
  $("reward-confirm").onclick=()=>{if(sequence?.stage!=="prize")return;const a=sequence,c=a.cell;c.prize.rotation.copyFrom(a.rotation);c.prize.position.copyFrom(a.original);c.prize.setEnabled(false);c.taken=true;sequence=null;$("reward-overlay").hidden=true;onRewardDone?.(c);updateLockerButtons();dirty=true;refresh()};
- return {enter,leave,busy,drop,update,owns:n=>inventory.has(n)&&!claimed.has(n),operatorMachines:()=>[...games.values()].map((g,i)=>({id:i,name:g.cab.name,config:{...g.s.config}})),configure:(id,config)=>{const g=[...games.values()][id];if(!g||!configurePhysics(g.s,config))return false;saveSettings(id,g.s.config);return true},hasGame:c=>games.has(c),buy:(c,n)=>{const g=games.get(c);return !!g&&purchase(g.s,n)},credits:c=>games.get(c)?.s.credits??0};
+ return {enter,leave,busy,drop,update,owns:n=>canRedeem(inventory,claimed,n),operatorMachines:()=>[...games.values()].map((g,i)=>({id:i,name:g.cab.name,config:{...g.s.config}})),configure:(id,config)=>{const g=[...games.values()][id];if(!g||!configurePhysics(g.s,config))return false;saveSettings(id,g.s.config);return true},hasGame:c=>games.has(c),buy:(c,n)=>{const g=games.get(c);return !!g&&purchase(g.s,n)},credits:c=>games.get(c)?.s.credits??0};
 }

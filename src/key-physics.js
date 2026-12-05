@@ -5,7 +5,7 @@ import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle,clampFingerAngle} 
 import {apertureCrossing,findInsertion,keyOpeningHit,triangleQuality} from "./hook-model.js";
 import {scanFinger,graspBudget} from "./grasp-model.js";
 import {cabinetScale} from "./play-view.js";
-import {cageBars,cageScale,chute,home,bounds,guards,tray,eraserSpec,keySpecs,cageMass} from "./cage-geometry.js";
+import {cageBars,cageScale,chute,home,bounds,guards,tray,eraserSpec,keySpecs,cageMass,keyHeadHole} from "./cage-geometry.js";
 export {chute,home,bounds};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const vec=(x=0,y=0,z=0)=>new Vec3(x,y,z);
@@ -118,7 +118,7 @@ function activateKey(s,c){
  if(c.key)return;
  const b=c.body,m=c.restMass*.28;b.mass=c.restMass-m;b.updateMassProperties();
  const key=new Body({mass:m,material:s.steel,position:b.pointToWorldFrame(keyCenter),quaternion:b.quaternion.clone(),velocity:b.velocity.clone(),angularVelocity:b.angularVelocity.clone(),collisionFilterGroup:KEY,collisionFilterMask:LATTICE|DETAIL|DECK|KEY,linearDamping:.35,angularDamping:.65,allowSleep:true,sleepSpeedLimit:.12,sleepTimeLimit:.50});key.massShare=.28;
- for(let i=0;i<8;i++){const a=i*Math.PI/4;key.addShape(shapeFilter(new Sphere(.004*cageScale),KEY,LATTICE|DETAIL|DECK|KEY),vec(Math.cos(a)*.0115*cageScale,0,Math.sin(a)*.0115*cageScale))}
+ for(let i=0;i<8;i++){const a=i*Math.PI/4;key.addShape(shapeFilter(new Sphere(.004*cageScale),KEY,LATTICE|DETAIL|DECK|KEY),vec((keyHeadHole.x+Math.cos(a)*(keyHeadHole.radius+.004))*cageScale,0,Math.sin(a)*(keyHeadHole.radius+.004)*cageScale))}
  key.addShape(shapeFilter(new Box(vec(.030*cageScale,.003*cageScale,.008*cageScale)),KEY,LATTICE|DETAIL|DECK|KEY),vec(.033*cageScale,0,0));
  s.world.addBody(key);const joint=new PointToPointConstraint(b,keyPivot,key,keyPivot.vsub(keyCenter),.85);joint.collideConnected=false;for(const eq of joint.equations)eq.setSpookParams(9000,9,1/120);s.world.addConstraint(joint);c.key=key;c.keyJoint=joint;
 }
@@ -250,7 +250,7 @@ if(s.phase==="idle"&&s.settled)return;
  if(s.phase==="descend"){s.y=mix(home.y,s.grabY,smooth(t(1.05/cfg.downSpeed)));s.grip=0;recordEntries(s);pushOnDescent(s);if(t(1.05/cfg.downSpeed)===1)next(s,"grip")}
  else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip*cfg.closeRange,Math.floor(s.time*120+.1)%4===0||t(.78)===1);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
  else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45/cfg.upSpeed)));if(t(1.45/cfg.upSpeed)===1)next(s,"transfer")}
- else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z,smooth(t(1.10)));s.y=mix(home.y,home.y+cfg.releaseHeight*.01/cabinetScale,smooth(t(1.10)));for(const item of s.anchors)for(const eq of item.constraint.equations){eq.maxForce=item.limit*cfg.travelForce;eq.minForce=-eq.maxForce}if(t(1.10)>=cfg.releaseAt){s.releaseX=s.x;s.releaseZ=s.z;s.releaseY=s.y;next(s,"release")}}
+ else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x+cfg.releaseOffsetX*.01/cabinetScale,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z+cfg.releaseOffsetZ*.01/cabinetScale,smooth(t(1.10)));s.y=mix(home.y,home.y+cfg.releaseHeight*.01/cabinetScale,smooth(t(1.10)));for(const item of s.anchors)for(const eq of item.constraint.equations){eq.maxForce=item.limit*cfg.travelForce;eq.minForce=-eq.maxForce}if(t(1.10)>=cfg.releaseAt){s.releaseX=s.x;s.releaseZ=s.z;s.releaseY=s.y;next(s,"release")}}
  else if(s.phase==="release"){if(!s.releaseAngles)s.releaseAngles=s.angles.slice();const r=releaseProgress(s.time,cfg);if(s.hook){for(const item of s.anchors)for(const eq of item.constraint.equations){const limit=item.limit*cfg.travelForce*(1-r);eq.maxForce=limit;eq.minForce=-limit}if(r>.45)unhook(s)}s.grip=1-r;s.angles=s.releaseAngles.map(a=>mix(a,openAngle,smooth(r)));if(t(1.20)===1)next(s,"return")}
  else if(s.phase==="return"){s.x=mix(s.releaseX??chute.x,home.x,t(.75));s.z=mix(s.releaseZ??chute.z,home.z,t(.75));s.y=mix(s.releaseY??home.y,home.y,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
  // Only use detailed cage rails around an actually lifted cage; resting piles retain stable bulk contact.

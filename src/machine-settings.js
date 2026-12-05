@@ -8,6 +8,8 @@ export const fields=[
  ["downSpeed","하강 속도",.65,1.5,.05,1,"×"],
  ["upSpeed","상승 속도",.65,1.5,.05,1,"×"],
  ["releaseAt","방출 시점 (이동 비율)",.92,1,.01,1,""],
+ ["releaseOffsetX","방출 좌우 위치 (cm)",-3,3,.5,0,"cm"],
+ ["releaseOffsetZ","방출 앞뒤 위치 (cm)",-3,3,.5,0,"cm"],
  ["releaseHeight","방출 높이 보정 (cm)",-5,5,.5,0,"cm"],
  ["releaseDuration","집게 열림 시간",.20,.65,.01,.32,"초"],
  ["floorFriction","카펫 운동 마찰",.35,1.0,.01,.68,""],
