@@ -186,7 +186,7 @@ async function init(){
   let x=Number(right)-Number(left)+joystick.x,z=Number(up)-Number(down)-joystick.y;
   const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}
   if(paying){positionPayment();return}
-  if(orbit){const input=screenToCabinet(x,z,orbit.azimuth);keyGame.update(dt,input.x,input.z);$("credit-end").hidden=!(keyGame.credits(selected)===0&&!keyGame.busy());}
+  if(orbit){const input=screenToCabinet(x,z,orbit.azimuth);keyGame.update(dt,input.x,input.z);const ended=keyGame.credits(selected)===0&&!keyGame.busy();if(ended&&$("credit-end").hidden)stop();$("credit-end").hidden=!ended;}
   else keyGame.update(dt,x,z);
   if(selected)return;
   camera.position.y=1.62;camera.rotation.x=Math.max(-pitch,Math.min(pitch,camera.rotation.x));

@@ -12,7 +12,7 @@ export function setupGraphics(scene){
 export function upgradeMaterials(scene){
  const converted=new Map();
  for(const mesh of scene.meshes){
-  const old=mesh.material;if(!(old instanceof StandardMaterial)||old.name.startsWith("sign:"))continue;
+  const old=mesh.material;if(!(old instanceof StandardMaterial)||(old.name.startsWith("sign:")||old.name==="landing indicator"))continue;
   if(converted.has(old)){mesh.material=converted.get(old);continue}
   const n=old.name.toLowerCase(),p=new PBRMaterial(old.name+" PBR",scene);
   p.albedoColor=old.diffuseColor.toLinearSpace();p.albedoTexture=old.diffuseTexture;p.bumpTexture=old.bumpTexture;

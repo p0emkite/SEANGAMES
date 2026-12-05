@@ -23,13 +23,13 @@ export function makePhysics(numbers){
   b.addShape(new Box(vec(.020,.003,.005)),vec(.058,-.010,0));
   world.addBody(b);return {number,body:b,active:true};
  });
- const fingers=Array.from({length:3},()=>{const b=new Body({mass:0,type:Body.KINEMATIC,shape:new Sphere(.007),collisionFilterGroup:2,collisionFilterMask:1});world.addBody(b);return b});
+ const fingers=Array.from({length:3},()=>{const b=new Body({mass:0,type:Body.KINEMATIC,shape:new Sphere(.006),collisionFilterGroup:2,collisionFilterMask:1});world.addBody(b);return b});
  const s={world,cages,fingers,phase:"idle",time:0,x:home.x,y:home.y,z:home.z,grip:0,credits:0,won:[],notice:"",hook:null,attempts:0,accumulator:0};
  // Only the active cabinet runs full simulation; initial settling is performed on entry.
  moveFingers(s,1/120,true);return s;
 }
 export function fingerTip(s,i){
- const theta=i*Math.PI*2/3,angle=.48-s.grip*.92;
+ const theta=i*Math.PI*2/3,angle=.48-s.grip*.60;
  const x=.027+.018*Math.cos(angle)+.125*Math.sin(angle),y=-.035+.018*Math.sin(angle)-.125*Math.cos(angle);
  return vec(s.x+Math.cos(theta)*x*.60,s.y+y*.60,s.z-Math.sin(theta)*x*.60);
 }

@@ -1,5 +1,4 @@
 import {mkdir,writeFile} from "node:fs/promises";
-import {execFileSync} from "node:child_process";
 import {join} from "node:path";
 import sharp from "sharp";
 import {unzipSync} from "fflate";

@@ -13,13 +13,13 @@ function load(scene,url,gamma){return new Promise((resolve,reject)=>{const t=new
 export async function installMachineTextures(scene,{mobile=false}={}){
  const r=await fetch(root+"manifest.json");if(!r.ok)return;const manifest=await r.json();
  for(const [key,entry] of Object.entries(manifest.assets||{})){
-  const targets=scene.materials.filter(m=>key==="plastic"?/^cage(?: pink)?(?: PBR)?$/i.test(m.name):/^(metal|key silver metal|claw anodized pink metal)(?: PBR)?$/i.test(m.name));
+  const targets=scene.materials.filter(m=>key==="plastic"?/^cage(?: pink)?(?: PBR)?$/i.test(m.name):/^(metal|key silver metal|claw anodized pink metal|cabinet|locker cabinet|locker pearl cabinet)(?: PBR)?$/i.test(m.name));
   if(!targets.length)continue;
   try{
    const color=await load(scene,entry.color,true);
    const normal=mobile?null:await load(scene,entry.normal,false),orm=mobile?null:await load(scene,entry.orm,false);
    for(const m of targets){
-    if(m instanceof PBRMaterial){m.albedoTexture=color;m.bumpTexture=normal;normal.level=key==="plastic"?.32:.24;m.invertNormalMapY=true;m.metallicTexture=orm;m.useRoughnessFromMetallicTextureAlpha=false;m.useRoughnessFromMetallicTextureGreen=true;m.useMetallnessFromMetallicTextureBlue=false;m.metallic=key==="metal"?.72:0;m.roughness=1;}
+    if(m instanceof PBRMaterial){m.albedoTexture=color;m.bumpTexture=normal;normal.level=key==="plastic"?.32:.24;m.invertNormalMapY=true;m.metallicTexture=orm;m.useRoughnessFromMetallicTextureAlpha=false;m.useRoughnessFromMetallicTextureGreen=true;m.useMetallnessFromMetallicTextureBlue=false;m.metallic=key==="metal"&&!/cabinet/i.test(m.name)?.72:0;m.roughness=1;}
     else if(m instanceof StandardMaterial)m.diffuseTexture=color;
    }
    document.documentElement.dataset[key+"Texture"]="loaded";
