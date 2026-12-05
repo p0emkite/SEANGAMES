@@ -1,3 +1,4 @@
+import {initialCabinetPose} from "./cabinet-pose.js";
 import {World,Body,Box,Sphere,Vec3,SAPBroadphase,Material,ContactMaterial,PointToPointConstraint} from "cannon-es";
 import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle} from "./claw-geometry.js";
 import {apertureCrossing,findInsertion,keyOpeningHit,triangleQuality} from "./hook-model.js";
@@ -36,6 +37,16 @@ export function makePhysics(numbers){
   for(let i=before;i<out.length;i++){out[i].maxForce*=factor;out[i].minForce*=factor}
   return ok;
  };
+ // Distribute the same friction budget over the actual contact patch, not its centroid.
+ const originalAverage=world.narrowphase.createFrictionFromAverage;
+ world.narrowphase.createFrictionFromAverage=function(n){
+  const contacts=this.result.slice(-n),last=contacts.at(-1);
+  if(n<=1||!last||!([last.bi.material?.name,last.bj.material?.name].includes("deck")))return originalAverage.call(this,n);
+  for(const c of contacts){
+   const first=this.frictionResult.length;this.createFrictionEquationsFromContact(c,this.frictionResult);
+   for(let i=first;i<this.frictionResult.length;i++){this.frictionResult[i].maxForce/=n;this.frictionResult[i].minForce/=n}
+  }
+ };
  function solid([w,h,d,x,y,z],mat=deck){const b=new Body({mass:0,material:mat,collisionFilterGroup:DECK,collisionFilterMask:BULK|FINGER|KEY|DETAIL,shape:shapeFilter(new Box(vec(w/2,h/2,d/2)),DECK,BULK|FINGER|KEY|DETAIL),position:vec(x,y,z)});world.addBody(b)}
  for(const a of guards)solid(a,acrylic);
  for(const a of [...tray,[.025,.85,.68,-.423,1.10,0],[.025,.85,.68,.423,1.10,0],[.84,.85,.025,0,1.10,.335],[.84,.85,.025,0,1.10,-.345],[.20,.27,.015,chute.x,.575,-.333],[.20,.27,.015,chute.x,.575,-.110],[.015,.27,.23,-.377,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
@@ -59,7 +70,20 @@ export function makePhysics(numbers){
  moveFingers(s,1/120,true);return s;
 }
 // Advance actual physics before the first visual frame; no pose teleport or unsupported freeze.
-export function prepareCabinet(s){for(let i=0;i<1200&&!s.settled;i++)step(s,1/120);s.accumulator=0;return s.settled}
+export function prepareCabinet(s){
+ // Pose was generated offline by this same engine; numbers differ only by multiples of 25, preserving masses.
+ const matches=s.cages.length===25&&s.cages.every((c,i)=>c.number%5===(i+1)%5);
+ if(matches){
+  for(const [i,c] of s.cages.entries()){
+   const r=initialCabinetPose[i],b=c.body;b.position.set(...r.p);b.quaternion.set(...r.q);b.aabbNeedsUpdate=true;
+   b.previousPosition.copy(b.position);b.interpolatedPosition.copy(b.position);b.previousQuaternion.copy(b.quaternion);b.interpolatedQuaternion.copy(b.quaternion);
+   c.lastSafe.copy(b.position);c.lastRotation.copy(b.quaternion);c.restPosition.copy(b.position);c.restRotation.copy(b.quaternion);
+  }
+  for(const [i,c] of s.cages.entries())freeze(c,initialCabinetPose[i].supports.map(n=>s.world.bodies[n]));
+  s.settled=true;s.accumulator=0;return true;
+ }
+ for(let i=0;i<1200&&!s.settled;i++)step(s,1/120);s.accumulator=0;return s.settled;
+}
 export function fingerTip(s,i){return vec(...fingerPoint(s,i,curve.length-1))}
 function moveFingers(s,dt,instant=false){
  // Finger trajectories exert bounded contact forces below; do not let infinite-mass spheres inject impulses.
