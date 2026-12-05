@@ -5,7 +5,7 @@ import {canRedeem,redeem} from "./locker-rewards.js";
 import {createKeyModel} from "./key-model.js";
 import {loadSettings,saveSettings} from "./machine-settings.js";
 import {makeTrayCarpet} from "./tray-carpet.js";
-import {guards,tray,cageScale,eraserSpec} from "./cage-geometry.js";
+import {guards,tray,cageScale,eraserSpec,gantryLowering,keyHeadHole,chuteWidth,chuteCenterX} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
 const fmt=n=>String(n).padStart(2,"0");
 export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,onLockerFocus,onReward,onRewardDone}={}){
@@ -24,10 +24,10 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
  function build(cab,index){
   const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1),loadSettings(index));prepareCabinet(s);
   const root=group("key gameplay",cab.root),cages=new Map(),keys=new Map();
-  for(const [i,a] of tray.entries()){const surface=box(root,"tray "+i,...a,i===3?black:carpetMat);if(i!==3){const uv=surface.getVerticesData("uv");const positions=surface.getVerticesData("position");if(uv&&positions){for(let j=0;j<uv.length/2;j++){uv[j*2]=(positions[j*3]+a[3])/.24;uv[j*2+1]=(positions[j*3+2]+a[5])/.24}surface.setVerticesData("uv",uv)}}}
+  for(const [i,a] of tray.entries()){const surface=box(root,"tray "+i,...a,i>=2?black:carpetMat);if(i<2){const uv=surface.getVerticesData("uv");const positions=surface.getVerticesData("position");if(uv&&positions){for(let j=0;j<uv.length/2;j++){uv[j*2]=(positions[j*3]+a[3])/.24;uv[j*2+1]=(positions[j*3+2]+a[5])/.24}surface.setVerticesData("uv",uv)}}}
   const acrylic=f.material("chute acrylic glass","#e3f9ff",.24),rim=f.material("acrylic edge","#b1e3e9",.66);
   for(const a of guards){box(root,"chute acrylic guard",...a,acrylic);const [w,h,d,x,y,z]=a;box(root,"polished acrylic rim",w+.002,.007,d+.002,x,y+h/2,z,rim)}
-  box(root,"chute wall rear",.19,.18,.018,chute.x,.57,-.105,black);
+  box(root,"chute wall rear",chuteWidth,.18,.018,chuteCenterX,.57,-.105,black);
   for(const c of s.cages){
    const g=group("cage "+fmt(c.number),root),m=c.number%2?yellow:pink;
    g.scaling.setAll(cageScale);f.lattice(g,m);
@@ -43,10 +43,10 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
    createKeyModel(scene,f,keyRoot,c.number,{mobile});
    cages.set(c.number,g);
   }
-  for(const x of [-.38,.38])box(root,"gantry fixed rail",.015,.018,.59,x,1.60,0,metal);
-  const bridge=group("gantry bridge",root);box(bridge,"cross rail",.81,.022,.024,0,1.58,0,metal);
-  const carriage=group("moving carriage",bridge);box(carriage,"carriage",.13,.068,.11,0,1.535,0,pink);
-  const wire=box(carriage,"claw cable",.006,1,.006,0,1.48,0,black);
+  for(const x of [-.38,.38])box(root,"gantry fixed rail",.015,.018,.59,x,1.60-gantryLowering,0,metal);
+  const bridge=group("gantry bridge",root);box(bridge,"cross rail",.81,.022,.024,0,1.58-gantryLowering,0,metal);
+  const carriage=group("moving carriage",bridge);box(carriage,"carriage",.13,.068,.11,0,1.535-gantryLowering,0,pink);
+  const wire=box(carriage,"claw cable",.006,1,.006,0,1.48-gantryLowering,0,black);
   const head=group("claw head",root);head.scaling.setAll(.60);
   const accent=f.material("claw anodized pink metal","#bf568d");
   cylinder(head,"motor barrel",.061,.070,0,.014,0,metal);
@@ -76,16 +76,25 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
  machines.filter(m=>m.type==="key").forEach((cab,i)=>games.set(cab,build(cab,i)));
  function visual(g){
   const s=g.s;g.bridge.position.z=s.z;g.carriage.position.x=s.x;
-  g.head.position.set(s.x,s.y,s.z);g.wire.scaling.y=Math.max(.02,1.50-s.y);g.wire.position.y=(1.50+s.y)/2;
+  g.head.position.set(s.x,s.y,s.z);g.wire.scaling.y=Math.max(.02,1.50-gantryLowering-s.y);g.wire.position.y=(1.50-gantryLowering+s.y)/2;
   let y=.72;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.055)y=Math.max(y,p.y+.036)}g.marker.position.set(s.x,y+.006,s.z);g.marker.setEnabled(g.cab===selected&&s.phase==="idle"&&s.credits>0);
   for(let i=0;i<g.arms.length;i++)g.arms[i].rotation.set(0,0,clampFingerAngle(s.angles[i]));
   for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);if(!o.rotationQuaternion)o.rotationQuaternion=Quaternion.Identity();o.rotationQuaternion.set(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w);const k=g.keys.get(c.number);k.setEnabled(c.active);const q=c.key?.quaternion||c.body.quaternion;if(!k.rotationQuaternion)k.rotationQuaternion=Quaternion.Identity();k.rotationQuaternion.set(q.x,q.y,q.z,q.w);if(c.key)k.position.set(c.key.position.x,c.key.position.y,c.key.position.z);else{const local=new Vector3(.078*cageScale,-.017*cageScale,0),rotated=local.applyRotationQuaternion(o.rotationQuaternion);k.position.copyFrom(o.position.add(rotated))}}
  }
  let selected=null,lastNotice="",dirty=true,sequence=null;
  for(const g of games.values())visual(g);
+ function placeUsedKey(used,swing){
+  const {key,hanging,ring,scale}=used;const eye=new Vector3(keyHeadHole.x*scale,0,0).applyRotationQuaternion(key.rotationQuaternion).add(key.position);
+  ring.position.copyFrom(eye.add(new Vector3(0,-.009*scale,0)));
+  hanging.rotation.set(0,0,Math.PI/2+swing);const attachment=new Vector3(.059*scale,-.013*scale,0).applyRotationQuaternion(Quaternion.RotationAxis(Vector3.Forward(),hanging.rotation.z));
+  hanging.position.copyFrom(eye.add(new Vector3(0,-.019*scale,0)).subtract(attachment));
+ }
  function claim(cell){
   if(sequence||!selected?.cells?.includes(cell)||!inventory.has(cell.number)||claimed.has(cell.number))return;
-  const key=createKeyModel(scene,f,cell.door,cell.number,{mobile});key.scaling.setAll(.42);key.rotationQuaternion=Quaternion.RotationAxis(Vector3.Up(),-Math.PI/2);const lock=cell.lockPosition;key.position.copyFrom(lock.add(new Vector3(0,0,-.085)));sequence={cell,key,time:0,stage:"insert",original:cell.prize.position.clone(),rotation:cell.prize.rotation.clone()};onLockerFocus?.(cell);lastNotice=fmt(cell.number)+"번 사물함 해금 중";dirty=true;
+  const key=createKeyModel(scene,f,cell.door,cell.number,{mobile});const prizeScale=cageScale*.42;key.scaling.setAll(prizeScale);key.rotationQuaternion=Quaternion.RotationAxis(Vector3.Up(),-Math.PI/2);const lock=cell.lockPosition;key.position.copyFrom(lock.add(new Vector3(0,0,-.085)));
+ const hanging=group("used key cage "+fmt(cell.number),cell.door);hanging.scaling.setAll(prizeScale);const mat=cell.number%2?yellow:pink;f.lattice(hanging,mat);box(hanging,"eraser",...eraserSpec,eraserMat);box(hanging,"number plate",.068,.004,.038,0,.055,0,mat);const tag=f.label(hanging,fmt(cell.number),.061,.030,0,.059,0,"#ffffff","#302d2b");tag.rotation.x=Math.PI/2;
+ const ring=MeshBuilder.CreateTorus("used key connecting ring",{diameter:.025,thickness:.0038,tessellation:16},scene);ring.parent=cell.door;ring.scaling.setAll(prizeScale);ring.rotation.z=Math.PI/2;ring.material=gold;
+ const used={key,hanging,ring,scale:prizeScale};cell.usedKey=used;placeUsedKey(used,0);sequence={cell,key,used,time:0,stage:"insert",original:cell.prize.position.clone(),rotation:cell.prize.rotation.clone()};onLockerFocus?.(cell);lastNotice=fmt(cell.number)+"번 사물함 해금 중";dirty=true;
  }
  function refresh(){
   const g=games.get(selected),playing=!!g,locker=selected?.type==="locker";
@@ -108,13 +117,13 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
   if(g){
    const old=g.s.phase;aim(g.s,x,z,dt);step(g.s,dt);visual(g);
    if(g.s.won.length){for(const n of g.s.won)inventory.add(n);g.s.won.length=0;dirty=true}
-   if(old!==g.s.phase){if(g.s.phase==="lift")sound?.up();dirty=true}
+   if(old!==g.s.phase){if(g.s.phase==="lift")sound?.up();if(old==="assist"&&g.s.phase==="descend")sound?.down();dirty=true}
   }
   if(sequence){
    const a=sequence,c=a.cell;a.time+=dt;const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
-   if(a.stage==="insert"){a.key.position.z=c.lockPosition.z-.085+.077*ease(a.time/.48);if(a.time>=.48){a.stage="turn";a.time=0}}
-   else if(a.stage==="turn"){a.key.rotationQuaternion=Quaternion.RotationAxis(Vector3.Up(),-Math.PI/2).multiply(Quaternion.RotationAxis(Vector3.Right(),Math.PI/2*ease(a.time/.40)));if(a.time>=.40){redeem(inventory,claimed,c.number);c.open=true;a.stage="door";a.time=0;playChime(false);dirty=true}}
-   else if(a.stage==="door"){c.door.rotation.y=1.48*ease(a.time/.65);if(a.time>=.65){a.key.dispose();a.stage="prize";a.time=0;onReward?.(c);playChime(true);$("reward-title").textContent="상품 획득!";$("reward-name").textContent=fmt(c.number)+"번 · "+c.rewardName;$("reward-overlay").hidden=false;lastNotice=fmt(c.number)+"번 상품 획득!";dirty=true}}
+   if(a.stage==="insert"){a.key.position.z=c.lockPosition.z-.085+(.085-.050*a.used.scale)*ease(a.time/.48);placeUsedKey(a.used,0);if(a.time>=.48){a.stage="turn";a.time=0}}
+   else if(a.stage==="turn"){a.key.rotationQuaternion=Quaternion.RotationAxis(Vector3.Up(),-Math.PI/2).multiply(Quaternion.RotationAxis(Vector3.Right(),Math.PI/2*ease(a.time/.40)));placeUsedKey(a.used,0);if(a.time>=.40){redeem(inventory,claimed,c.number);c.open=true;a.stage="door";a.time=0;playChime(false);dirty=true}}
+   else if(a.stage==="door"){c.door.rotation.y=1.48*ease(a.time/.65);placeUsedKey(a.used,.14*Math.sin(a.time/.65*Math.PI)*Math.exp(-a.time));if(a.time>=.65){placeUsedKey(a.used,0);a.stage="prize";a.time=0;onReward?.(c);playChime(true);$("reward-title").textContent="상품 획득!";$("reward-name").textContent=fmt(c.number)+"번 · "+c.rewardName;$("reward-overlay").hidden=false;lastNotice=fmt(c.number)+"번 상품 획득!";dirty=true}}
    else if(a.stage==="prize"){c.prize.rotation.y=a.rotation.y+a.time*.60;}
   }
   if(dirty){refresh();dirty=false}

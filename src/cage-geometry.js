@@ -11,17 +11,21 @@ export function cageBars(){
  return a;
 }
 export const chute={x:-.285,z:-.235};
-export const home={x:0,z:0,y:1.42};
+export const keyCabinetHeight=1.52;
+export const gantryLowering=1.88-keyCabinetHeight;
+export const home={x:0,z:0,y:1.42-gantryLowering};
+export const chuteLeft=-.429,chuteRight=-.191;
+export const chuteWidth=chuteRight-chuteLeft,chuteCenterX=(chuteLeft+chuteRight)/2;
 export const bounds={x:.335,z:.255};
 export const guards=[
  [.012,.115,.205,-.185,.765,-.205],
- [.19,.115,.012,-.285,.765,-.103]
+ [.250,.115,.012,-.310,.765,-.103]
 ];
 export const tray=[
  [.84,.045,.45,0,.69,.125],
  [.60,.045,.21,.12,.69,-.205],
- [.055,.045,.21,-.3925,.69,-.205],
- [.18,.02,.20,chute.x,.46,chute.z]
+ [.054,.02,.20,-.402,.46,chute.z],
+ [.184,.02,.20,-.283,.46,chute.z]
 ];
 
 // Explicit dimensions shared by mesh and collider, in unscaled cage coordinates.

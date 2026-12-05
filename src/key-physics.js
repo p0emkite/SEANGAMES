@@ -5,7 +5,7 @@ import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle,clampFingerAngle} 
 import {apertureCrossing,findInsertion,keyOpeningHit,triangleQuality} from "./hook-model.js";
 import {scanFinger,graspBudget} from "./grasp-model.js";
 import {cabinetScale} from "./play-view.js";
-import {cageBars,cageScale,chute,home,bounds,guards,tray,eraserSpec,keySpecs,cageMass,keyHeadHole} from "./cage-geometry.js";
+import {cageBars,cageScale,chute,home,bounds,guards,tray,eraserSpec,keySpecs,cageMass,keyHeadHole,gantryLowering,chuteLeft,chuteRight,chuteWidth,chuteCenterX} from "./cage-geometry.js";
 export {chute,home,bounds};
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const vec=(x=0,y=0,z=0)=>new Vec3(x,y,z);
@@ -53,8 +53,8 @@ export function makePhysics(numbers,settings){
  };
  function solid([w,h,d,x,y,z],mat=deck){const b=new Body({mass:0,material:mat,collisionFilterGroup:DECK,collisionFilterMask:BULK|FINGER|KEY|DETAIL,shape:shapeFilter(new Box(vec(w/2,h/2,d/2)),DECK,BULK|FINGER|KEY|DETAIL),position:vec(x,y,z)});world.addBody(b)}
  for(const a of guards)solid(a,acrylic);
- for(const [i,a] of tray.entries())solid(a,i===3?deck:carpet);
- for(const a of [[.025,.85,.68,-.423,1.10,0],[.025,.85,.68,.423,1.10,0],[.84,.85,.025,0,1.10,.335],[.84,.85,.025,0,1.10,-.345],[.20,.27,.015,chute.x,.575,-.333],[.20,.27,.015,chute.x,.575,-.110],[.015,.27,.23,-.377,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
+ for(const [i,a] of tray.entries())solid(a,i>=2?deck:carpet);
+ for(const a of [[.025,.85-gantryLowering,.68,-.423,1.10-gantryLowering/2,0],[.025,.85-gantryLowering,.68,.423,1.10-gantryLowering/2,0],[.84,.85-gantryLowering,.025,0,1.10-gantryLowering/2,.335],[.84,.85-gantryLowering,.025,0,1.10-gantryLowering/2,-.345],[chuteWidth+.015,.27,.015,chuteCenterX,.575,-.333],[chuteWidth+.015,.27,.015,chuteCenterX,.575,-.110],[.015,.27,.23,chuteLeft+.0075,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
  const cages=numbers.map((number,i)=>{
   const row=Math.floor(i/5)%4,col=i%5,stack=i>=20;
   // Keep the initial row clear of the chute guard; overlapping the guard prevents stable sleep.
@@ -114,7 +114,7 @@ export function start(s){
   const b=s.pityTarget.body;s.assistX=clamp(b.position.x,-bounds.x,bounds.x);s.assistZ=clamp(b.position.z,-bounds.z,bounds.z);s.phase="assist";
  }
  let top=.747;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.075)top=Math.max(top,p.y+.030)}
- s.grabY=clamp(top+0.05-s.config.depth*.01/cabinetScale,.78,1.15);s.entries.clear();s.previousTips=[];s.releaseAngles=null;s.quietTime=0;s.settled=false;s.fingerContacts=[];
+ s.grabY=clamp(top+0.05-s.config.depth*.01/cabinetScale,.78,home.y-.025);s.entries.clear();s.previousTips=[];s.releaseAngles=null;s.quietTime=0;s.settled=false;s.fingerContacts=[];
  // Wake on measured finger pressure or a retained contact, not just horizontal proximity.
  return true;
 }
@@ -229,6 +229,7 @@ export function finishGrip(s){
  for(const hit of s.fingerContacts){const list=groups.get(hit.c)||[];list.push(hit);groups.set(hit.c,list)}
  const valid=[...groups.values()].map(hits=>{const hooks=hits.filter(h=>h.kind!=="side"),quality=graspBudget(hits,hits[0].c.restMass,9.81/cabinetScale);const area=triangleQuality(hits.map(h=>({...h,p:arr(h.p)})));quality.valid=hooks.length>0||hits.length===3&&area>.00012&&quality.valid;quality.force=Math.min(.83,hooks.length*.25+(hits.length-hooks.length)*.14);if(hits.length===1&&hooks[0]?.kind==="hole"&&hooks[0].entry){const hit=hooks[0],tip=hit.c.body.pointToLocalFrame(vec(...fingerPointAt(s,hit.i,6,hit.angle))),depth=.0525*cageScale-hit.entry.sign*arr(tip)[hit.entry.axis];const deep=clamp((depth-.002)/.012,0,1);quality.force=.095+.22*deep;hit.engagement=deep;}return {hits,quality,hooks,area}}).filter(q=>q.quality.valid);
  valid.sort((a,b)=>b.hooks.length-a.hooks.length||b.area-a.area||b.hits.length-a.hits.length);
+ if(s.pityTarget&&!s.pityTarget.active)return;
  if(s.pityTarget?.active){const c=s.pityTarget;const hit=valid.find(g=>g.hits[0].c===c);if(hit)attach(s,[hit]);else{const tip=vec(...fingerPointAt(s,0,6));const local=c.body.pointToLocalFrame(tip);local.x=clamp(local.x,-.026,.026);local.y=.030;local.z=clamp(local.z,-.026,.026);attach(s,[{hits:[{c,i:0,j:6,p:local,kind:"hole",under:true}],quality:{force:.25}}])}return}
  if(valid.length)attach(s,valid);
 }
@@ -260,7 +261,7 @@ const smooth=t=>t*t*(3-2*t);
 function substep(s,dt){
 if(s.phase==="idle"&&s.settled)return;
  s.time+=dt;const t=d=>Math.min(1,s.time/d),cfg=s.config;
- if(s.phase==="assist"){const r=smooth(t(.70));s.x=mix(s.fromX,s.assistX,r);s.z=mix(s.fromZ,s.assistZ,r);if(t(.70)===1){s.fromX=s.x;s.fromZ=s.z;const b=s.pityTarget.body;s.grabY=clamp(b.position.y+.080,.78,1.15);next(s,"descend")}}
+ if(s.phase==="assist"){const r=smooth(t(.70));s.x=mix(s.fromX,s.assistX,r);s.z=mix(s.fromZ,s.assistZ,r);if(t(.70)===1){s.fromX=s.x;s.fromZ=s.z;const b=s.pityTarget.body;s.grabY=clamp(b.position.y+.080,.78,home.y-.025);next(s,"descend")}}
  else if(s.phase==="descend"){s.y=mix(home.y,s.grabY,smooth(t(1.05/cfg.downSpeed)));s.grip=0;recordEntries(s);pushOnDescent(s);if(t(1.05/cfg.downSpeed)===1)next(s,"grip")}
  else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip*cfg.closeRange,Math.floor(s.time*120+.1)%4===0||t(.78)===1);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
  else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45/cfg.upSpeed)));if(t(1.45/cfg.upSpeed)===1)next(s,"transfer")}
@@ -288,7 +289,7 @@ if(s.phase==="idle"&&s.settled)return;
  for(const c of s.cages){if(!c.active)continue;const p=c.body.position;
   // A win requires passage below the deck, into the physically enclosed shaft.
   const body=c.body;
-  if(p.y<.59&&p.y>.425&&p.x>-.369&&p.x<-.185&&p.z>-.326&&p.z<-.116){
+  if(p.y<.59&&p.y>.425&&p.x>chuteLeft+.015&&p.x<chuteRight+.006&&p.z>-.326&&p.z<-.116){
    awardCage(s,c);
   }else if(p.y<.36||Math.abs(p.x)>.48||Math.abs(p.z)>.40||!Number.isFinite(p.x+p.y+p.z)){
    // Exceptional numerical escape: restore the last valid supported pose, not a new airborne spawn.

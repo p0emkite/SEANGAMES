@@ -5,6 +5,7 @@ import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@b
 import {createFactory} from "./machines.js";
 import {viewedTarget,actionForTarget,rewardDistance,eyeHeight} from "./interaction.js";
 import {installOperatorPanel} from "./operator-panel.js";
+import {keyCabinetHeight,gantryLowering} from "./cage-geometry.js";
 import {createKeyGame} from "./key-game.js";
 import {createJoystick} from "./joystick.js";
 import {fixedPlayRadius,screenToCabinet} from "./play-view.js";
@@ -50,7 +51,7 @@ async function init(){
  const zone=f.keyLockerZone(keyCabinets);
  machines.push(...zone.banks);
  machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
- const targets=machines.flatMap(m=>{if(m.type==="locker")return m.cells.map(cell=>({machine:m,cell,center:cell.viewCenter.asArray(),normal:[0,0,-1],width:cell.viewWidth,height:cell.viewHeight}));const s=m.root.scaling.x,h=m.type==="mini"?1.48:m.type==="kuji"?1.92:1.88,w=m.type==="mini"?.65:m.type==="kuji"?2.08:.93;const pos=m.root.position.add(m.front.scale((m.type==="kuji"?.41:.38)*s));pos.y=m.root.position.y+h*s/2;return [{machine:m,center:pos.asArray(),normal:m.front.asArray(),width:w*s,height:h*s}]});
+ const targets=machines.flatMap(m=>{if(m.type==="locker")return m.cells.map(cell=>({machine:m,cell,center:cell.viewCenter.asArray(),normal:[0,0,-1],width:cell.viewWidth,height:cell.viewHeight}));const s=m.root.scaling.x,h=m.type==="mini"?1.48:m.type==="kuji"?1.92:m.type==="key"?keyCabinetHeight:1.88,w=m.type==="mini"?.65:m.type==="kuji"?2.08:.93;const pos=m.root.position.add(m.front.scale((m.type==="kuji"?.41:.38)*s));pos.y=m.root.position.y+h*s/2;return [{machine:m,center:pos.asArray(),normal:m.front.asArray(),width:w*s,height:h*s}]});
  const sound=createPlayAudio();
  const keyGame=createKeyGame(scene,f,machines,zone.cells,{sound,mobile,onLockerFocus:focusLocker,onReward:showReward,onRewardDone:finishReward});
  for(const cab of keyCabinets)cab.root.metadata={...cab.root.metadata,gameplay:true};
@@ -107,7 +108,7 @@ async function init(){
   paying=false;$("payment-menu").hidden=true;$("credit-end").hidden=true;camera.layerMask=0x10000000;camera.checkCollisions=false;
   // A dedicated camera layer displays only the selected machine, not surrounding lockers or room.
   for(const mesh of selected.root.getChildMeshes())mesh.layerMask|=0x10000000;
-  const target=selected.root.position.clone();target.y+=.49;
+  const target=selected.root.position.clone();target.y+=.49-gantryLowering*selected.root.scaling.y/2;
   const roof=selected.root.getChildMeshes().filter(m=>{if(["top","header lower trim","KEY BOX","gantry fixed rail","claw cable"].includes(m.name))return true;for(let n=m.parent;n&&n!==selected.root;n=n.parent)if(["gantry bridge","moving carriage","claw head"].includes(n.name))return true;return false}).map(m=>[m,m.material,m.visibility]);
   camera.fov=.90;orbit={target,azimuth:0,elevation:.24,radius:fitGame(),roof};setOrbit();
   keyGame.enter(selected);sound.enter();syncUI();
