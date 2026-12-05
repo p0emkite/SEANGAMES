@@ -1,4 +1,4 @@
-# SEANGAMES · Arcade v0.4.3
+# SEANGAMES · Arcade v0.4.4
 
 3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; no actual prize draws, accounts or payments yet.
 
@@ -35,3 +35,7 @@ Space dimensions 10 x 14 m; ceiling 3 m. Exterior landing is decorative, with a 
 ## Mobile blank-screen hotfix
 
 Mobile renders procedural geometry with StandardMaterial first, no HDR, shadow map, GLB or Havok startup allocation. Static prize meshes are batched by material. The selected Poly Haven diffuse maps are prepared at 2K for sequential mobile upload after the first frames; desktop PBR assets remain unchanged. Mobile temporarily uses the original cabinet geometry, scalar gloss and no normal/ORM maps. DevTools `data-render-state`, `data-renderer`, and Poly Haven status help diagnose startup; context loss/render errors show a small recovery message. Device testing is required.
+
+## v0.4.4 mobile context-loss recovery
+
+Mobile uses WebGL 1, no MSAA, a smaller backbuffer, shared box geometry, reduced prize geometry, cached small labels, fewer lights and batched static meshes. Selected Poly Haven mobile diffuse maps are 1K, uploaded sequentially after 30 frames. On context loss, restoration is attempted for 1.8 seconds; if unavailable the page switches once to `?compat=1`, which skips external surface uploads and uses plain fallback surfaces and a smaller backbuffer. No automatic reload loop. Desktop PBR remains unchanged. Actual iOS testing is still needed.

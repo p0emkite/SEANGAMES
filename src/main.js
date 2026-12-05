@@ -10,14 +10,20 @@ $("game-version").textContent=`v${version}`;
 async function init(){
  const canvas=$("world");
  const mobile=matchMedia("(pointer:coarse)").matches||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
- const engine=new Engine(canvas,true,{preserveDrawingBuffer:false,stencil:!mobile,antialias:true});
- engine.setHardwareScalingLevel(mobile?Math.max(1,Math.min(1.6,devicePixelRatio/2)):1);
- document.documentElement.dataset.renderer=mobile?"mobile-compat":"desktop-pbr";
- canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();document.documentElement.dataset.renderState="context-lost";$("error").hidden=false;$("error").textContent="그래픽 연결이 끊겼습니다. 화면이 복구되지 않으면 새로고침해 주세요."});
- canvas.addEventListener("webglcontextrestored",()=>{$("error").hidden=true;document.documentElement.dataset.renderState="restored";engine.resize()});
+ const safe=mobile&&new URLSearchParams(location.search).get("compat")==="1";
+ const engine=new Engine(canvas,!mobile,{preserveDrawingBuffer:false,stencil:!mobile,antialias:!mobile,disableWebGL2Support:mobile,powerPreference:mobile?"low-power":"high-performance"},false);
+ engine.setHardwareScalingLevel(mobile?(safe?1.8:1.25):1);
+ document.documentElement.dataset.renderer=mobile?(safe?"mobile-safe":"mobile-webgl1"):"desktop-pbr";
+ let recoveryTimer=null;
+ function recover(){
+  if(mobile&&!safe){const url=new URL(location.href);url.searchParams.set("compat","1");location.replace(url.href);return}
+  $("error").hidden=false;$("error").textContent="그래픽 연결이 끊겼습니다. 다른 탭을 닫고 새로고침하거나 Safari에서 열어 주세요.";
+ }
+ canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();document.documentElement.dataset.renderState="context-lost";$("error").hidden=false;$("error").textContent="그래픽 연결 복구 중…";clearTimeout(recoveryTimer);recoveryTimer=setTimeout(recover,1800)});
+ canvas.addEventListener("webglcontextrestored",()=>{clearTimeout(recoveryTimer);$("error").hidden=true;document.documentElement.dataset.renderState="restored";engine.resize()});
  const scene=new Scene(engine);scene.clearColor=new Color4(.16,.17,.19,1);scene.ambientColor=new Color3(.39,.39,.39);scene.collisionsEnabled=true;
  if(!mobile)setupGraphics(scene);
- const f=createFactory(scene),room=createRoom(scene,f,{mobile});
+ const f=createFactory(scene,{mobile,safe}),room=createRoom(scene,f,{mobile,safe});
  const camera=new UniversalCamera("player",new Vector3(0,1.62,-5.5),scene);camera.setTarget(new Vector3(0,1.62,3));camera.minZ=.05;camera.maxZ=45;camera.fov=1.04;camera.speed=.24;camera.inertia=0;camera.angularSensibility=3200;camera.checkCollisions=true;camera.ellipsoid=new Vector3(.24,.72,.24);camera.keysUp=[87,38];camera.keysDown=[83,40];camera.keysLeft=[65,37];camera.keysRight=[68,39];camera.inputs.clear();scene.activeCamera=camera;
  const specs=[
  {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-3.7,z:5.7,color:"#d88db8"},
@@ -32,11 +38,20 @@ async function init(){
  ];const machines=specs.map(f.machine);f.lockers(-1.45,5.7);machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
  if(!mobile){upgradeMaterials(scene);await installCabinetModels(scene,machines);room.addShadows()}
  else{
-  // Consolidate purely decorative prize meshes. Keep cabinet collisions, labels and doors intact.
+  // Batch static opaque decorations only; preserve each moving door, floor, wall and collider.
   const groups=new Map();
-  for(const mesh of scene.meshes){if(mesh.checkCollisions||!mesh.material||mesh.material.alpha<.99||!["plush","ear","eye","plush nose","plush cheek","lattice","eraser","number plate"].includes(mesh.name))continue;
-   const key=mesh.parent?.uniqueId+":"+mesh.material.uniqueId;const group=groups.get(key)||[];group.push(mesh);groups.set(key,group);}
-  for(const group of groups.values())if(group.length>1){try{for(const mesh of group)mesh.computeWorldMatrix(true);const merged=Mesh.MergeMeshes(group,true,true);if(merged){merged.name="static prize batch";merged.checkCollisions=false;merged.isPickable=false;}}catch(e){console.warn("Prize batch skipped",e)}}
+  for(const mesh of [...scene.meshes]){
+   if(mesh.checkCollisions||!mesh.isVisible||!mesh.material||mesh.material.alpha<.99||mesh.material.diffuseTexture||mesh.name==="map boundary")continue;
+   let moving=false;for(let parent=mesh.parent;parent;parent=parent.parent)if(parent.name==="automatic sliding leaf"){moving=true;break}
+   if(moving)continue;
+   const key=mesh.material.uniqueId;const group=groups.get(key)||[];group.push(mesh);groups.set(key,group);
+  }
+  for(const group of groups.values())for(let i=0;i<group.length;i+=80){
+   const batch=group.slice(i,i+80);if(batch.length<2)continue;
+   try{for(const mesh of batch)mesh.computeWorldMatrix(true);const merged=Mesh.MergeMeshes(batch,true,false);if(merged){merged.name="mobile static batch";merged.checkCollisions=false;merged.isPickable=false;merged.freezeWorldMatrix()}}catch(e){console.warn("Static batch skipped",e)}
+  }
+  scene.skipPointerMovePicking=true;scene.skipPointerDownPicking=true;scene.skipPointerUpPicking=true;
+  for(const mesh of scene.meshes)if(!mesh.checkCollisions&&mesh.name!=="door glass")mesh.isPickable=false;
  }
  let selected=null,near=null,saved=null,drag=null,lockFailed=false;
  const held=new Set(),keys=new Set(),coarse=mobile;
@@ -93,20 +108,20 @@ async function init(){
  let frames=0,optionalStarted=false,renderFailed=false;
  function startOptional(){
   if(optionalStarted)return;optionalStarted=true;
-  installPolyHaven(scene,{mobile}).then(status=>{document.documentElement.dataset.polyhavenWall=status.wall?"loaded":"fallback";document.documentElement.dataset.polyhavenFloor=status.floor?"loaded":"fallback";console.info("Poly Haven surfaces",status)}).catch(console.warn);
+  if(!safe)installPolyHaven(scene,{mobile}).then(status=>{document.documentElement.dataset.polyhavenWall=status.wall?"loaded":"fallback";document.documentElement.dataset.polyhavenFloor=status.floor?"loaded":"fallback";console.info("Poly Haven surfaces",status)}).catch(console.warn);
   // No physical game is active yet; mobile does not allocate a Havok world.
   if(!mobile)Promise.all([import("@babylonjs/havok"),import("@babylonjs/core")]).then(async ([hk,core])=>{const physics=await hk.default();scene.enablePhysics(new Vector3(0,-9.81,0),new core.HavokPlugin(true,physics))}).catch(e=>console.warn("Optional Havok unavailable",e));
  }
  engine.runRenderLoop(()=>{
-  if(renderFailed||document.documentElement.dataset.renderState==="context-lost")return;
+  if(renderFailed||document.hidden||document.documentElement.dataset.renderState==="context-lost")return;
   try{
    scene.render();
    if(++frames===1){document.documentElement.dataset.renderState="rendered";$("error").hidden=true}
-   if(frames===8)setTimeout(startOptional,0);
-  }catch(e){renderFailed=true;console.error("Render failure",e);document.documentElement.dataset.renderState="failed";$("error").hidden=false;$("error").textContent="3D 화면을 표시하지 못했습니다. 새로고침해 주세요. ("+String(e?.message||e).slice(0,160)+")"}
+   if(frames===30)setTimeout(()=>{if(document.documentElement.dataset.renderState!=="context-lost")startOptional()},500);
+  }catch(e){renderFailed=true;console.error("Render failure",e);document.documentElement.dataset.renderState="failed";$("error").hidden=false;$("error").textContent="3D 화면을 표시하지 못했습니다. ("+String(e?.message||e).slice(0,160)+")";if(mobile&&!safe)setTimeout(recover,500)}
  });
  window.addEventListener("resize",()=>engine.resize());window.visualViewport?.addEventListener("resize",()=>engine.resize());
  setTimeout(()=>{if(!frames&&!renderFailed&&document.documentElement.dataset.renderState!=="context-lost"){$("error").hidden=false;$("error").textContent="3D 화면을 불러오지 못했습니다. 새로고침해 주세요."}},12000);
 
 }
-init().catch(e=>{console.error(e);$("error").hidden=false;$("error").textContent="3D 엔진을 초기화할 수 없습니다. WebGL을 지원하는 브라우저에서 새로고침해 주세요. "+e.message});
+init().catch(e=>{console.error(e);const url=new URL(location.href);if((matchMedia("(pointer:coarse)").matches||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent))&&url.searchParams.get("compat")!=="1"){url.searchParams.set("compat","1");location.replace(url.href);return}$("error").hidden=false;$("error").textContent="3D 엔진을 초기화할 수 없습니다. WebGL을 지원하는 브라우저에서 새로고침해 주세요. "+e.message});

@@ -1,7 +1,7 @@
 import {MeshBuilder,Vector3,Color3,DynamicTexture,StandardMaterial,HemisphericLight,DirectionalLight,SpotLight,ShadowGenerator,TransformNode} from "@babylonjs/core";
 import {makeSilk,makeMarble} from "./surfaces.js";
 
-export function createRoom(scene,f,{mobile=false}={}){
+export function createRoom(scene,f,{mobile=false,safe=false}={}){
  const root=new TransformNode("store",scene);
  const mat=(name,hex,shine=.1,emission=0)=>{
   const m=f.material(name,hex);m.specularColor=new Color3(shine,shine,shine);m.specularPower=64;
@@ -14,14 +14,14 @@ export function createRoom(scene,f,{mobile=false}={}){
  const aluminum=mat("brushed aluminum","#a9afb3",.45),glass=f.material("automatic door glazing","#d2e3e7",.20);
  const lamp=mat("track lamp housing","#292c30",.18),lens=mat("warm white lens","#fff3dc",.06,.8);
  const b=(name,w,h,d,x,y,z,m,solid=false)=>f.box(root,name,w,h,d,x,y,z,m,solid);
- function cylinder(name,d,h,x,y,z,m,axis="y",parent=root){const o=MeshBuilder.CreateCylinder(name,{diameter:d,height:h,tessellation:24},scene);o.parent=parent;o.position.set(x,y,z);o.material=m;if(axis==="z")o.rotation.x=Math.PI/2;if(axis==="x")o.rotation.z=Math.PI/2;return o}
- const tex=makeMarble(scene,mobile?512:3072);
+ function cylinder(name,d,h,x,y,z,m,axis="y",parent=root){const o=MeshBuilder.CreateCylinder(name,{diameter:d,height:h,tessellation:mobile?8:24},scene);o.parent=parent;o.position.set(x,y,z);o.material=m;if(axis==="z")o.rotation.x=Math.PI/2;if(axis==="x")o.rotation.z=Math.PI/2;return o}
+ const tex=safe?null:makeMarble(scene,mobile?256:3072);
  const floor=MeshBuilder.CreateGround("marble floor",{width:10,height:14},scene);
  const fm=new StandardMaterial("polished white marble",scene);fm.diffuseTexture=tex;fm.diffuseColor=new Color3(.96,.96,.96);fm.specularColor=new Color3(.20,.20,.20);fm.specularPower=100;fm.ambientColor=new Color3(.18,.18,.18);floor.material=fm;floor.receiveShadows=true;floor.checkCollisions=true;
  // PBR floor uses the local HDR environment for softly blurred reflections.
  // Bright near-white silk with independent fine relief and a restrained ambient lift.
- const silk=makeSilk(scene,mobile?128:512);wall.diffuseColor=new Color3(.97,.97,.97);wall.diffuseTexture=silk.color;wall.bumpTexture=mobile?null:silk.normal;
- wall.emissiveTexture=silk.color;wall.emissiveColor=new Color3(.28,.28,.28);wall.ambientColor=new Color3(.24,.24,.24);wall.specularPower=48;
+ const silk=mobile?null:makeSilk(scene,512);wall.diffuseColor=new Color3(.97,.97,.97);wall.diffuseTexture=silk?.color??null;wall.bumpTexture=silk?.normal??null;
+ wall.emissiveTexture=silk?.color??null;wall.emissiveColor=new Color3(.28,.28,.28);wall.ambientColor=new Color3(.24,.24,.24);wall.specularPower=48;
  const walls=[b("rear silk wall",10,3,.16,0,1.5,7,wall,true)];
  for(const x of [-5,5]){walls.push(b("side silk wall",.16,3,14,x,1.5,0,wall,true));b("skirting",.065,.10,13.8,x*.977,.05,0,skirt)}
  b("rear skirting",9.8,.10,.06,0,.05,6.88,skirt);
@@ -65,7 +65,7 @@ export function createRoom(scene,f,{mobile=false}={}){
   for(const z of [-4,0,4])cylinder("conduit coupling",.038,.05,x,2.94,z,band,"z");
  }
  for(const x of [-.24,.24])b("cable tray side",.028,.05,13.6,x,2.91,0,beam);
- for(let z=-6.5;z<=6.5;z+=.40)b("cable tray rung",.48,.018,.032,0,2.885,z,band);
+ for(let z=-6.5;z<=6.5;z+=mobile?1.0:.40)b("cable tray rung",.48,.018,.032,0,2.885,z,band);
  const heads=[];
  for(const x of [-2.65,0,2.65]){
   b("black lighting track",.055,.045,13.0,x,2.73,0,beam);
@@ -83,7 +83,7 @@ export function createRoom(scene,f,{mobile=false}={}){
  const dir=new DirectionalLight("diffuse overhead",new Vector3(-.28,-1,.22),scene);dir.position=new Vector3(3,7,-3);dir.intensity=.30;dir.diffuse=new Color3(1,.99,.97);
  dir.shadowMinZ=.1;dir.shadowMaxZ=22;dir.orthoLeft=-9;dir.orthoRight=9;dir.orthoTop=10;dir.orthoBottom=-10;
  const shadow=mobile?null:new ShadowGenerator(2048,dir);if(shadow){shadow.usePercentageCloserFiltering=true;shadow.bias=.0015;shadow.normalBias=.025;shadow.setDarkness(.22)}
- for(const [x,z] of [[-2.65,-3.5],[2.65,2.6]]){
+ for(const [x,z] of (mobile?[]:[[-2.65,-3.5],[2.65,2.6]])){
   const spot=new SpotLight("track illumination",new Vector3(x,2.45,z),new Vector3(-x*.16,-1,0),Math.PI*.63,2,scene);spot.diffuse=new Color3(1,.97,.91);spot.intensity=.23;spot.range=7;
  }
  function addShadows(){

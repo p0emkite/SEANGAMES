@@ -1,10 +1,10 @@
 import {Texture,Color3,PBRMaterial,StandardMaterial} from "@babylonjs/core";
 const base=import.meta.env.BASE_URL+"textures/polyhaven/";
-function load(scene,path,gamma){
+function load(scene,path,gamma,mobile=false){
  return new Promise((resolve,reject)=>{
   let tex;const timer=setTimeout(()=>{tex?.dispose();reject(Error("Texture timeout: "+path))},20000);
-  tex=new Texture(base+path,scene,false,true,Texture.TRILINEAR_SAMPLINGMODE,()=>{clearTimeout(timer);resolve(tex)},(message)=>{clearTimeout(timer);tex?.dispose();reject(Error(message||path))});
-  tex.gammaSpace=gamma;tex.anisotropicFilteringLevel=16;tex.wrapU=Texture.WRAP_ADDRESSMODE;tex.wrapV=Texture.WRAP_ADDRESSMODE;
+  tex=new Texture(base+path,scene,mobile,true,mobile?Texture.BILINEAR_SAMPLINGMODE:Texture.TRILINEAR_SAMPLINGMODE,()=>{clearTimeout(timer);resolve(tex)},(message)=>{clearTimeout(timer);tex?.dispose();reject(Error(message||path))});
+  tex.gammaSpace=gamma;tex.anisotropicFilteringLevel=mobile?1:16;tex.wrapU=Texture.WRAP_ADDRESSMODE;tex.wrapV=Texture.WRAP_ADDRESSMODE;
  });
 }
 function setMaps(material,maps,u,v,isFloor){
@@ -33,7 +33,7 @@ export async function installPolyHaven(scene,{mobile=false}={}){
    if(!entry.mobileAlbedo)return;
    let source;
    try{
-    source=await load(scene,entry.mobileAlbedo,true);
+    source=await load(scene,entry.mobileAlbedo,true,true);
     const widths={"rear silk wall":[10,3],"side silk wall":[14,3],"entrance side wall":[3.2,3],"entrance lintel":[3.6,.5]};
     const cache=new Map();
     for(const mesh of scene.meshes){
@@ -42,8 +42,8 @@ export async function installPolyHaven(scene,{mobile=false}={}){
      const scale=key==="floor"?3:2,id=key+":"+size.join("x");
      let mat=cache.get(id);
      if(!mat){
-      mat=mesh.material.clone("Mobile Poly Haven "+id);const tex=source.clone();
-      tex.uScale=size[0]/scale;tex.vScale=size[1]/scale;tex.anisotropicFilteringLevel=4;
+      mat=new StandardMaterial("Mobile Poly Haven "+id,scene);const tex=source.clone();
+      tex.uScale=size[0]/scale;tex.vScale=size[1]/scale;tex.anisotropicFilteringLevel=1;
       mat.diffuseTexture=tex;mat.diffuseColor=Color3.White();mat.bumpTexture=null;mat.emissiveTexture=null;
       mat.emissiveColor=key==="floor"?new Color3(.05,.05,.05):new Color3(.13,.13,.13);
       mat.specularColor=key==="floor"?new Color3(.23,.23,.23):new Color3(.035,.035,.035);
