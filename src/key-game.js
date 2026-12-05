@@ -5,14 +5,14 @@ import {canRedeem,redeem} from "./locker-rewards.js";
 import {createKeyModel} from "./key-model.js";
 import {loadSettings,saveSettings} from "./machine-settings.js";
 import {makeTrayCarpet} from "./tray-carpet.js";
-import {guards,tray,cageScale,eraserSpec,gantryLowering,keyHeadHole,chuteWidth,chuteCenterX,chuteLeft,chuteRight,chuteFront,chuteBack} from "./cage-geometry.js";
+import {guards,tray,cageScale,eraserSpec,gantryLowering,keyHeadHole,chuteLiner} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
 const fmt=n=>String(n).padStart(2,"0");
 export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,onLockerFocus,onReward,onRewardDone}={}){
  const inventory=new Set(),claimed=new Set(),games=new Map();
  const metal=f.material("metal","#c1c9d3"),white=f.material("ivory","#f7f0f4"),black=f.material("trim","#5e5067");
  const carpetMat=makeTrayCarpet(scene);
- const shaftWall=f.material("dark matte chute lining","#25272b"),shaftFloor=f.material("deep chute floor","#08090b");
+ const shaftWall=f.material("dark matte chute lining","#191b1e"),shaftFloor=f.material("deep chute floor","#08090b");shaftWall.specularColor=Color3.Black();shaftFloor.specularColor=Color3.Black();
  const eraserMat=f.material("white eraser","#fffefa");
  const gold=f.material("key silver metal","#d1d5d9"),yellow=f.material("cage","#f6cf45"),pink=f.material("cage pink","#f48bb5");
  const group=(name,parent)=>{const g=new TransformNode(name,scene);g.parent=parent;g.metadata={gameplay:true};return g};
@@ -25,14 +25,13 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
  function build(cab,index){
   const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1),loadSettings(index));prepareCabinet(s);
   const root=group("key gameplay",cab.root),cages=new Map(),keys=new Map();
-  for(const [i,a] of tray.entries()){const surface=box(root,"tray "+i,...a,i>=2?shaftFloor:carpetMat);if(i<2){const uv=surface.getVerticesData("uv");const positions=surface.getVerticesData("position");if(uv&&positions){for(let j=0;j<uv.length/2;j++){uv[j*2]=(positions[j*3]+a[3])/.24;uv[j*2+1]=(positions[j*3+2]+a[5])/.24}surface.setVerticesData("uv",uv)}}}
+  for(const [i,a] of tray.entries()){if(i>=2)continue;const surface=box(root,"tray "+i,...a,carpetMat);if(i<2){const uv=surface.getVerticesData("uv");const positions=surface.getVerticesData("position");if(uv&&positions){for(let j=0;j<uv.length/2;j++){uv[j*2]=(positions[j*3]+a[3])/.24;uv[j*2+1]=(positions[j*3+2]+a[5])/.24}surface.setVerticesData("uv",uv)}}}
   const acrylic=f.material("chute acrylic glass","#e3f9ff",.24),rim=f.material("acrylic edge","#b1e3e9",.66);
   for(const a of guards){box(root,"chute acrylic guard",...a,acrylic);const [w,h,d,x,y,z]=a;box(root,"polished acrylic rim",w+.002,.007,d+.002,x,y+h/2,z,rim)}
-  // Dark recessed walls and bottom remain visible through the real opening in the cabinet base.
-  box(root,"chute wall rear",chuteWidth,.247,.015,chuteCenterX,.594,chuteBack+.0075,shaftWall);
-  box(root,"chute wall front",chuteWidth,.247,.015,chuteCenterX,.594,chuteFront-.0075,shaftWall);
-  for(const x of [chuteLeft+.005,chuteRight-.005])box(root,"chute wall side",.010,.247,chuteBack-chuteFront,x,.594,(chuteFront+chuteBack)/2,shaftWall);
-  box(root,"recessed chute bottom",chuteWidth,.008,chuteBack-chuteFront,chuteCenterX,.475,(chuteFront+chuteBack)/2,shaftFloor);
+  // One continuous dark liner, inset from cabinet surfaces to avoid z-fighting.
+  const liner=chuteLiner();
+  for(const spec of liner.walls)box(root,"chute interior lining",...spec,shaftWall);
+  box(root,"continuous recessed chute bottom",...liner.bottom,shaftFloor);
   for(const c of s.cages){
    const g=group("cage "+fmt(c.number),root),m=c.number%2?yellow:pink;
    g.scaling.setAll(cageScale);f.lattice(g,m);

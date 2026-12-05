@@ -38,3 +38,9 @@ export const keyHeadHole={x:-.019,z:0,radius:.0095};
 
 // Interior shaft opening, matching the existing physical wall coordinates.
 export const chuteFront=-.326,chuteBack=-.116;
+
+// Recessed liner faces sit strictly inside the pink base cutout. Never share a plane with painted shell.
+export function chuteLiner(){
+ const inset=.006,t=.012,h=.247,y=.594,z=(chuteFront+chuteBack)/2,w=chuteWidth-2*inset,d=chuteBack-chuteFront-2*inset;
+ return {walls:[[w,h,t,chuteCenterX,y,chuteBack-inset-t/2],[w,h,t,chuteCenterX,y,chuteFront+inset+t/2],[t,h,d,chuteLeft+inset+t/2,y,z],[t,h,d,chuteRight-inset-t/2,y,z]],bottom:[w,.012,d,chuteCenterX,.46,z]};
+}

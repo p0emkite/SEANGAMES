@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import {chuteLiner,chuteLeft,chuteRight,chuteFront,chuteBack} from "../src/cage-geometry.js";
+test("opaque liner and continuous floor are recessed inside shell without coincident surfaces",()=>{const {walls,bottom}=chuteLiner();assert.equal(walls.length,4);for(const [w,h,d,x,y,z] of [...walls,bottom]){assert.ok(x-w/2>chuteLeft&&x+w/2<chuteRight);assert.ok(z-d/2>chuteFront&&z+d/2<chuteBack)}assert.ok(bottom[4]+bottom[1]/2>.44);assert.ok(bottom[0]> .22);assert.ok(bottom[2]>.19)});

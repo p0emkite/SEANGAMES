@@ -1,5 +1,5 @@
 import {normalizeSettings,releaseProgress,isPityTurn,shouldDrop} from "./machine-settings.js";
-import {perfectInsertion,zoneOpening} from "./grip-quality.js";
+import {perfectInsertion,stableInsertion,zoneOpening} from "./grip-quality.js";
 import {initialCabinetPose} from "./cabinet-pose.js";
 import {World,Body,Box,Sphere,Vec3,SAPBroadphase,Material,ContactMaterial,PointToPointConstraint} from "cannon-es";
 import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle,clampFingerAngle} from "./claw-geometry.js";
@@ -250,8 +250,15 @@ function updateGrip(s,dt){
    const target=vec(...fingerPointAt(s,hit.i,hit.j)).vadd(offset);target.vsub(anchor.position,anchor.velocity);anchor.velocity.scale(1/dt,anchor.velocity);if(anchor.velocity.length()>1.5)anchor.velocity.scale(1.5/anchor.velocity.length(),anchor.velocity);
    maxError=Math.max(maxError,grabbed.pointToWorldFrame(hit.p).distanceTo(target));
   }
-  if(h.perfectCandidate&&h.c.body.position.y-h.startY>.025&&maxError<.012)h.stableTime+=dt;else h.stableTime=0;
-  if(h.stableTime>=.12)h.perfect=true;
+  // Recheck actual geometry in the moving cage frame, not the solver's attachment flag alone.
+  if(h.perfectCandidate){
+   const live=h.hits.map(hit=>{const v=arr(h.c.body.pointToLocalFrame(vec(...fingerPointAt(s,hit.i,6))));return {depth:.0525*cageScale-hit.entry.sign*v[hit.entry.axis],inside:v.every(x=>Math.abs(x)<.0525*cageScale-.0015)}});
+   const stable=stableInsertion(live,maxError,h.c.body.position.y-h.startY,h.c.body.angularVelocity.length());
+   h.stableTime=stable?h.stableTime+dt:0;
+   if(h.stableTime>=.24&&!h.perfect){h.perfect=true;s.statsExtra.perfectConfirmed=(s.statsExtra.perfectConfirmed||0)+1}
+   // No permanent immunity after the prongs actually disengage.
+   if(h.perfect&&!stable)h.perfect=false;
+  }
   const weak=h.hits.length===1&&h.hits[0].engagement!==undefined&&h.hits[0].engagement<.55;
   h.overload=maxError>(weak?.009:.018)?h.overload+dt:Math.max(0,h.overload-dt*2);
   if(!s.pityTarget&&s.config.gripStrength!==100&&(h.overload>(weak?.10:.25)||maxError>(weak?.023:.055))){releaseGroup(s,h);s.stats.slips++;s.notice="망이 미끄러졌어요.";continue}
@@ -264,7 +271,7 @@ export function updateZoneDrop(s,dt){
  if(!s.zoneDrop){
   const weak=s.hook?.groups.filter(h=>!h.perfect)||[];
   s.zoneTime=weak.length&&shouldDrop(cfg,s.x,s.z)?(s.zoneTime||0)+dt:0;
-  if(s.zoneTime>=.05){
+  if(s.zoneTime>0){
    s.zoneDrop={time:0,angles:s.angles.slice(),groups:weak.slice(),done:false};
    s.statsExtra.zoneReleases=(s.statsExtra.zoneReleases||0)+1;
   }
@@ -274,7 +281,7 @@ export function updateZoneDrop(s,dt){
  // The motor eases open only a little; fingers still wedged securely against a bar remain blocked.
  s.angles=d.angles.map((a,i)=>protectedFingers.has(i)?a:mix(a,Math.min(openAngle,a+.24),r));
  for(const item of s.anchors)if(d.groups.includes(item.h))for(const eq of item.constraint.equations){const limit=item.limit*(cfg.gripStrength===100?1:cfg.travelForce)*(1-r);eq.maxForce=limit;eq.minForce=-limit}
- if(r>=.90){for(const h of d.groups)if(s.hook?.groups.includes(h)&&!h.perfect)releaseGroup(s,h);d.done=true}
+ if(r>=.65){for(const h of d.groups)if(s.hook?.groups.includes(h)&&!h.perfect)releaseGroup(s,h);d.done=true}
 }
 function awardCage(s,c){
  if(!c.active)return;releaseCage(s,c);c.active=false;if(c.key){s.world.removeConstraint(c.keyJoint);s.world.removeBody(c.key)}s.world.removeBody(c.body);s.won.push(c.number);if(c===s.pityTarget)s.pityWon=true;s.notice=String(c.number).padStart(2,"0")+"번 열쇠 획득!";
