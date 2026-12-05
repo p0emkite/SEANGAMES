@@ -3,6 +3,7 @@ dist/
 .wrangler/
 .env*
 
-public/textures/polyhaven/
+public/textures/polyhaven/**/prepared-v*
+public/textures/polyhaven/**/*.tmp
 
 public/textures/ambientcg/

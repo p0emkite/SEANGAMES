@@ -77,3 +77,6 @@ Contour-based extruded logo with smoothed alpha-mask boundaries, triangulated fa
 
 ## v0.6.1
 Expensive angular contact scans at 30 Hz with 120 Hz force/physics updates, final scan at grasp completion. Corrected hole-edge normals. Automated deterministic 600-pose geometry sweep added. Dynamic engine diagnostic remains separate from build gating; not yet executed.
+
+## v0.6.2 release management
+Production builds publish version.json (package version + Git build ID). Visible clients poll every 15 seconds and on tab focus/visibility; only store exploration shows the update action. Applying is explicit and resets session-only credits/keys; no reload during payment, play, or locker inspection. Cloudflare static asset _headers disable caching for HTML/version/texture manifest and enable one-year immutable caching for content-hashed Vite files and prepared textures. Normal builds stage repository/local prepared maps first, then optional build cache, then processed maps from the existing deployment. If unavailable, procedural surfaces remain. Run npm run assets:polyhaven explicitly to regenerate and commit public/textures/polyhaven/{wall,floor,manifest.json}. No raw Poly Haven download or processing during npm run build. Existing Cloudflare build/deploy commands unchanged. Enable Cloudflare Build cache for cross-build cache reuse.

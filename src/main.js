@@ -1,5 +1,6 @@
 import "./style.css";
 import {version} from "../package.json";
+import {createUpdateMonitor} from "./updates.js";
 import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
 import {createKeyGame} from "./key-game.js";
@@ -12,6 +13,7 @@ import {installPolyHaven} from "./polyhaven.js";
 import {setupGraphics,upgradeMaterials,installCabinetModels} from "./graphics.js";
 const $=id=>document.getElementById(id);
 $("game-version").textContent=`v${version}`;
+const updater=createUpdateMonitor({version,build:__SEAN_BUILD_ID__},{enabled:import.meta.env.PROD});
 async function init(){
  const canvas=$("world");
  const mobile=matchMedia("(pointer:coarse)").matches||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
@@ -76,6 +78,7 @@ async function init(){
  function rotate(dx,dy){camera.rotation.y+=dx*.0026;camera.rotation.x=Math.max(-pitch,Math.min(pitch,camera.rotation.x+dy*.0026));camera.rotation.z=0}
  function stop(){joystick.reset();drag=null;keys.clear();camera.cameraDirection.setAll(0);camera.cameraRotation.setAll(0)}
  function syncUI(){
+  updater.setSafe(!selected);
   document.body.classList.toggle("fps-locked",locked());
   $("inspect").hidden=!near||!!selected||(!coarse&&!locked());
   $("exit").hidden=!selected;$("top-view").hidden=!orbit;
