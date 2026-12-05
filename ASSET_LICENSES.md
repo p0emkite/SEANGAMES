@@ -28,3 +28,5 @@ Before importing a third-party asset, record: asset name, creator, original URL,
 - ambientCG Plastic004 and Metal027, CC0, https://ambientcg.com/view?id=Plastic004 and https://ambientcg.com/view?id=Metal027. Build downloads 1K JPG archives, neutralizes albedo for existing colors and packs roughness. Original maps not committed; fallback if unavailable.
 
 - v0.5.7: Plastic004 and Metal027 retired from active build/runtime. Powder-coat micro-normal is generated locally; original cage colors restored.
+
+- User-supplied down.mp3, up.mp3, play2.mp3 and sean-logo.webp. Public redistribution rights for the audio have not been independently verified.

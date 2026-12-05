@@ -65,3 +65,6 @@ Camera-relative requested side control convention, overhead view and faded lid, 
 
 ## v0.5.7
 Restored pastel cabinet and yellow/pink cage colors; original subtle powder-coat micro-normal (desktop) and satin scalar finish (mobile), with separate uncoated claw/key metal. AmbientCG is no longer downloaded or applied. Side controls follow the camera basis; overhead fades lid, gantry, cable and claw. Enlarged white numbered eraser, shared visual/collision dimensions. Cannon-es: estimated 10–14.8 g loaded cages, softer contacts, stronger settling, single local-contact grip with bounded spring force and overload release, smooth gantry motion, delayed unclamped release and enclosed chute. A numerical escape restores the last valid pose. Not calibrated against real hardware; device validation required.
+
+## v0.5.8
+Articulated finger contact samples, shared visual finger angles, hook acquisition throughout closing, single-finger undercut and multi-finger support, gravity-compensated force-limited grasp. Cage-to-cage collisions use compact box proxies plus external key shapes to reduce rail contact jitter; lattice geometry remains used for hook detection. This is a hybrid approximation, not a calibrated rigid-body mechanical replica. User audio files and illuminated wall logo installed. Actual playback and device simulation still require QA.

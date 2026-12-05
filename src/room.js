@@ -1,4 +1,4 @@
-import {MeshBuilder,Vector3,Color3,DynamicTexture,StandardMaterial,HemisphericLight,DirectionalLight,SpotLight,ShadowGenerator,TransformNode} from "@babylonjs/core";
+import {MeshBuilder,Vector3,Color3,DynamicTexture,Texture,StandardMaterial,HemisphericLight,DirectionalLight,SpotLight,ShadowGenerator,TransformNode} from "@babylonjs/core";
 import {makeSilk,makeMarble} from "./surfaces.js";
 
 export function createRoom(scene,f,{mobile=false,safe=false}={}){
@@ -25,6 +25,13 @@ export function createRoom(scene,f,{mobile=false,safe=false}={}){
  const walls=[b("rear silk wall",10,3,.16,0,1.5,7,wall,true)];
  for(const x of [-5,5]){walls.push(b("side silk wall",.16,3,14,x,1.5,0,wall,true));b("skirting",.065,.10,13.8,x*.977,.05,0,skirt)}
  b("rear skirting",9.8,.10,.06,0,.05,6.88,skirt);
+ // Backlit gold logo mounted above the arcade machines on the wall opposite the entrance.
+ const signTexture=new Texture(import.meta.env.BASE_URL+"images/sean-logo.webp",scene,true,false);signTexture.hasAlpha=true;
+ const sign=new StandardMaterial("sign:sean illuminated logo",scene);sign.diffuseTexture=signTexture;sign.emissiveTexture=signTexture;sign.emissiveColor=new Color3(.85,.70,.42);sign.disableLighting=true;sign.useAlphaFromDiffuseTexture=true;sign.backFaceCulling=false;
+ const plaque=MeshBuilder.CreatePlane("SEAN arcade illuminated logo",{width:1.15,height:.8625},scene);plaque.parent=root;plaque.position.set(0,2.40,6.885);plaque.material=sign;plaque.isPickable=false;
+ const halo=new DynamicTexture("logo warm wall glow",{width:128,height:128},scene,false);const hc=halo.getContext(),grad=hc.createRadialGradient(64,64,8,64,64,64);grad.addColorStop(0,"rgba(255,203,120,.25)");grad.addColorStop(1,"rgba(255,203,120,0)");hc.fillStyle=grad;hc.fillRect(0,0,128,128);halo.update();halo.hasAlpha=true;
+ const hm=new StandardMaterial("sign:logo halo",scene);hm.diffuseTexture=halo;hm.emissiveTexture=halo;hm.emissiveColor=Color3.White();hm.useAlphaFromDiffuseTexture=true;hm.disableLighting=true;hm.backFaceCulling=false;
+ const glow=MeshBuilder.CreatePlane("logo wall halo",{width:1.9,height:1.15},scene);glow.parent=root;glow.position.set(0,2.40,6.900);glow.material=hm;glow.isPickable=false;
  // Entrance opening is 3.6 m wide, with fixed sidelights and two moving leaves.
  for(const x of [-3.4,3.4])walls.push(b("entrance side wall",3.2,3,.16,x,1.5,-7,wall,true));
  walls.push(b("entrance lintel",3.6,.50,.16,0,2.75,-7,wall,true));
