@@ -1,5 +1,5 @@
 import {normalizeSettings,releaseProgress,isPityTurn,shouldDrop} from "./machine-settings.js";
-import {perfectInsertion,stableInsertion,zoneOpening} from "./grip-quality.js";
+import {zoneOpening} from "./grip-quality.js";
 import {initialCabinetPose} from "./cabinet-pose.js";
 import {World,Body,Box,Sphere,Vec3,SAPBroadphase,Material,ContactMaterial,PointToPointConstraint} from "cannon-es";
 import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle,clampFingerAngle} from "./claw-geometry.js";
@@ -208,7 +208,7 @@ function attach(s,groups){
  s.hook={c:groups[0].hits[0].c,groups:[],budget:s.pityTarget?sum*8:sum*factor};
  for(const {hits,quality} of groups){
   const c=hits[0].c,body=c.body;thaw(c);activateKey(s,c);
-  const h={c,hits,budget:s.pityTarget?quality.force*8:quality.force*factor,overload:0,startY:body.position.y,perfectCandidate:!s.pityTarget&&perfectInsertion(hits),stableTime:0,perfect:false};s.hook.groups.push(h);
+  const h={c,hits,budget:s.pityTarget?quality.force*8:quality.force*factor,overload:0,startY:body.position.y};s.hook.groups.push(h);
   body.collisionFilterMask=BULK|KEY|DETAIL|DECK|LATTICE;
   for(const hit of hits){
    s.statsExtra[hit.kind==="side"?"friction":hit.kind]++;
@@ -228,7 +228,6 @@ function attach(s,groups){
 export function finishGrip(s){
  const groups=new Map();
  for(const hit of s.fingerContacts){const list=groups.get(hit.c)||[];list.push(hit);groups.set(hit.c,list)}
- for(const hit of s.fingerContacts){if(hit.kind!=="hole"||!hit.entry)continue;const v=arr(hit.c.body.pointToLocalFrame(vec(...fingerPointAt(s,hit.i,6,hit.angle))));hit.depth=.0525*cageScale-hit.entry.sign*v[hit.entry.axis];hit.inside=v.every(x=>Math.abs(x)<.0525*cageScale-.001);}
  const valid=[...groups.values()].map(hits=>{const hooks=hits.filter(h=>h.kind!=="side"),quality=graspBudget(hits,hits[0].c.restMass,9.81/cabinetScale);const area=triangleQuality(hits.map(h=>({...h,p:arr(h.p)})));quality.valid=hooks.length>0||hits.length===3&&area>.00012&&quality.valid;quality.force=Math.min(.83,hooks.length*.25+(hits.length-hooks.length)*.14);if(hits.length===1&&hooks[0]?.kind==="hole"&&hooks[0].entry){const hit=hooks[0],tip=hit.c.body.pointToLocalFrame(vec(...fingerPointAt(s,hit.i,6,hit.angle))),depth=.0525*cageScale-hit.entry.sign*arr(tip)[hit.entry.axis];const deep=clamp((depth-.002)/.012,0,1);quality.force=.095+.22*deep;hit.engagement=deep;}return {hits,quality,hooks,area}}).filter(q=>q.quality.valid);
  valid.sort((a,b)=>b.hooks.length-a.hooks.length||b.area-a.area||b.hits.length-a.hits.length);
  if(s.pityTarget&&!s.pityTarget.active)return;
@@ -250,15 +249,6 @@ function updateGrip(s,dt){
    const target=vec(...fingerPointAt(s,hit.i,hit.j)).vadd(offset);target.vsub(anchor.position,anchor.velocity);anchor.velocity.scale(1/dt,anchor.velocity);if(anchor.velocity.length()>1.5)anchor.velocity.scale(1.5/anchor.velocity.length(),anchor.velocity);
    maxError=Math.max(maxError,grabbed.pointToWorldFrame(hit.p).distanceTo(target));
   }
-  // Recheck actual geometry in the moving cage frame, not the solver's attachment flag alone.
-  if(h.perfectCandidate){
-   const live=h.hits.map(hit=>{const v=arr(h.c.body.pointToLocalFrame(vec(...fingerPointAt(s,hit.i,6))));return {depth:.0525*cageScale-hit.entry.sign*v[hit.entry.axis],inside:v.every(x=>Math.abs(x)<.0525*cageScale-.0015)}});
-   const stable=stableInsertion(live,maxError,h.c.body.position.y-h.startY,h.c.body.angularVelocity.length());
-   h.stableTime=stable?h.stableTime+dt:0;
-   if(h.stableTime>=.24&&!h.perfect){h.perfect=true;s.statsExtra.perfectConfirmed=(s.statsExtra.perfectConfirmed||0)+1}
-   // No permanent immunity after the prongs actually disengage.
-   if(h.perfect&&!stable)h.perfect=false;
-  }
   const weak=h.hits.length===1&&h.hits[0].engagement!==undefined&&h.hits[0].engagement<.55;
   h.overload=maxError>(weak?.009:.018)?h.overload+dt:Math.max(0,h.overload-dt*2);
   if(!s.pityTarget&&s.config.gripStrength!==100&&(h.overload>(weak?.10:.25)||maxError>(weak?.023:.055))){releaseGroup(s,h);s.stats.slips++;s.notice="망이 미끄러졌어요.";continue}
@@ -269,7 +259,7 @@ function updateGrip(s,dt){
 export function updateZoneDrop(s,dt){
  const cfg=s.config;if(s.pityTarget)return;
  if(!s.zoneDrop){
-  const weak=s.hook?.groups.filter(h=>!h.perfect)||[];
+  const weak=s.hook?.groups||[];
   s.zoneTime=weak.length&&shouldDrop(cfg,s.x,s.z)?(s.zoneTime||0)+dt:0;
   if(s.zoneTime>0){
    s.zoneDrop={time:0,angles:s.angles.slice(),groups:weak.slice(),done:false};
@@ -277,11 +267,11 @@ export function updateZoneDrop(s,dt){
   }
  }
  const d=s.zoneDrop;if(!d||d.done)return;
- d.time+=dt;const r=zoneOpening(d.time),protectedFingers=new Set((s.hook?.groups||[]).filter(h=>h.perfect).flatMap(h=>h.hits.map(hit=>hit.i)));
- // The motor eases open only a little; fingers still wedged securely against a bar remain blocked.
- s.angles=d.angles.map((a,i)=>protectedFingers.has(i)?a:mix(a,Math.min(openAngle,a+.24),r));
+ d.time+=dt;const r=zoneOpening(d.time);
+ // Relax all catches uniformly while traveling.
+ s.angles=d.angles.map(a=>mix(a,Math.min(openAngle,a+.24),r));
  for(const item of s.anchors)if(d.groups.includes(item.h))for(const eq of item.constraint.equations){const limit=item.limit*(cfg.gripStrength===100?1:cfg.travelForce)*(1-r);eq.maxForce=limit;eq.minForce=-limit}
- if(r>=.65){for(const h of d.groups)if(s.hook?.groups.includes(h)&&!h.perfect)releaseGroup(s,h);d.done=true}
+ if(r>=.65){for(const h of d.groups)if(s.hook?.groups.includes(h))releaseGroup(s,h);d.done=true}
 }
 function awardCage(s,c){
  if(!c.active)return;releaseCage(s,c);c.active=false;if(c.key){s.world.removeConstraint(c.keyJoint);s.world.removeBody(c.key)}s.world.removeBody(c.body);s.won.push(c.number);if(c===s.pityTarget)s.pityWon=true;s.notice=String(c.number).padStart(2,"0")+"번 열쇠 획득!";

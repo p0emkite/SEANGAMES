@@ -13,7 +13,7 @@ export function cageBars(){
 export const chute={x:-.285,z:-.235};
 export const keyCabinetHeight=1.52;
 export const gantryLowering=1.88-keyCabinetHeight;
-export const home={x:0,z:0,y:1.42-gantryLowering};
+export const home={x:chute.x,z:chute.z,y:1.42-gantryLowering};
 export const chuteLeft=-.429,chuteRight=-.191;
 export const chuteWidth=chuteRight-chuteLeft,chuteCenterX=(chuteLeft+chuteRight)/2;
 export const bounds={x:.335,z:.255};

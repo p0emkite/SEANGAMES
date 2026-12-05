@@ -5,6 +5,7 @@ import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@b
 import {createFactory} from "./machines.js";
 import {installLockerPrizes} from "./locker-prizes.js";
 import {viewedTarget,actionForTarget,rewardDistance,eyeHeight} from "./interaction.js";
+import {installLockerAdmin} from "./locker-admin.js";
 import {installOperatorPanel} from "./operator-panel.js";
 import {keyCabinetHeight,gantryLowering} from "./cage-geometry.js";
 import {createKeyGame} from "./key-game.js";
@@ -140,7 +141,8 @@ async function init(){
  function showReward(cell){const meshes=cell.prize.getChildMeshes();rewardView={mask:camera.layerMask,clear:scene.clearColor.clone(),position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov,meshes:meshes.map(m=>[m,m.layerMask])};for(const m of meshes)m.layerMask|=0x20000000;camera.layerMask=0x20000000;scene.clearColor=new Color4(.065,.048,.085,1);cell.prize.computeWorldMatrix(true);const target=cell.prize.getAbsolutePosition().clone();let radius=.035;for(const mesh of meshes){mesh.computeWorldMatrix(true);for(const p of mesh.getBoundingInfo().boundingBox.vectorsWorld)radius=Math.max(radius,Vector3.Distance(p,target))}rewardView.target=target;rewardView.radius=radius;fitReward();}
  function fitReward(){if(!rewardView)return;const {target,radius}=rewardView;camera.fov=.65;const distance=rewardDistance(radius,canvas.clientWidth/Math.max(1,canvas.clientHeight),camera.fov);camera.position.copyFrom(target.add(new Vector3(0,.025,-distance)));camera.setTarget(target)}
  function finishReward(){if(!rewardView)return;for(const [m,mask] of rewardView.meshes)m.layerMask=mask;camera.layerMask=rewardView.mask;scene.clearColor=rewardView.clear;camera.position.copyFrom(rewardView.position);camera.rotation.copyFrom(rewardView.rotation);camera.fov=rewardView.fov;rewardView=null;leave();requestLock()}
- const operator=installOperatorPanel(keyGame,{canOpen:()=>!selected,onOpen:()=>{operatorOpen=true;stop();if(locked())document.exitPointerLock();syncUI()},onClose:()=>{operatorOpen=false;syncUI();canvas.focus()}});
+ const lockerAdmin=installLockerAdmin(scene,zone.cells);
+ const operator=installOperatorPanel(keyGame,{lockerAdmin,getLockerTarget:()=>getTarget()?.cell,canOpen:()=>!selected,onOpen:()=>{operatorOpen=true;stop();if(locked())document.exitPointerLock();syncUI()},onClose:()=>{operatorOpen=false;syncUI();canvas.focus()}});
  function interact(){
   if(operatorOpen)return;if(selected){leave();return}updatePrompt();if(!near)return;
   const cell=nearCell;selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov,layerMask:camera.layerMask};stop();if(locked())document.exitPointerLock();

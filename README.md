@@ -149,3 +149,6 @@ Inset opaque dark chute lining, eliminating coplanar pink shell faces and redund
 
 ## v0.7.5
 Locker prize GLB integration: place the user-provided `SEAN_GAMES_shisa_plush_v2(1).glb` at `public/models/shisa-plush.glb` (SHA-256 `72fdf37bd6da107cd57033c260dfc3ab02a12964ff66362a870063d9f7514e6e`). Loads once and clones for all 50 locker cells, retaining independent reward visibility and shared geometry/materials. Fit uses actual model bounds, shelf clearance and a centered rotation pivot. The user-provided binary is not included in this code commit; missing asset falls back to original prizes. Other crane machines and kuji remain unchanged. Browser validation pending.
+
+## v0.7.6
+Claw rests above chute initially and after every draw. Removed perfect-grip immunity, maintaining physical contact selection and smooth zone release; pity unchanged. Operator entry enabled for every visitor during development; no authentication. Numbered locker prize editor opens automatically when viewing a locker and opening admin, or via tab. Upload self-contained GLB up to 20 MB; local IndexedDB persistence and immediate mesh swap after successful validation and save. Existing prize retained on load/save failure; opened lockers cannot be edited until a new session. Local changes are not global deployments. Browser visual and storage tests pending.
