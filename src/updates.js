@@ -7,7 +7,7 @@ export function createUpdateMonitor(current,{enabled=true,interval=15000}={}){
   panel.hidden=!visible;
   if(visible){detail.textContent=current.version===remote.version?"v"+current.version+" · 새 빌드":"v"+current.version+" → v"+remote.version;hint.hidden=!document.pointerLockElement;}
  }
- function setSafe(value){safe=!!value;render()}
+ function setSafe(value){const returned=!safe&&!!value;safe=!!value;render();if(returned)check(true)}
  async function check(force=false){
   if(!enabled||document.hidden||inFlight||(!force&&Date.now()-lastCheck<3000))return;
   inFlight=true;lastCheck=Date.now();const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500);

@@ -24,7 +24,8 @@ export function makePhysics(numbers){
  for(const a of [...tray,...guards,[.025,.85,.68,-.423,1.10,0],[.025,.85,.68,.423,1.10,0],[.84,.85,.025,0,1.10,.335],[.84,.85,.025,0,1.10,-.345],[.20,.27,.015,chute.x,.575,-.333],[.20,.27,.015,chute.x,.575,-.110],[.015,.27,.23,-.377,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
  const cages=numbers.map((number,i)=>{
   const row=Math.floor(i/5)%4,col=i%5,stack=i>=20;
-  const x=(col-2)*.137+(stack?.008:0),z=-.065+row*.104+(stack?.006:0);
+  // Keep the initial row clear of the chute guard; overlapping the guard prevents stable sleep.
+  const x=(col-2)*.137+(stack?.008:0),z=-.028+row*.09+(stack?.006:0);
   const b=new Body({mass:cageMass(number),material:plastic,collisionFilterGroup:BULK|LATTICE,collisionFilterMask:BULK|FINGER,position:vec(x,.755+(stack?.077:0),z),linearDamping:.24,angularDamping:.65,allowSleep:true,sleepSpeedLimit:.09,sleepTimeLimit:.55});
   b.quaternion.setFromEuler(stack?.13:0,(i%5-2)*.14,stack?.16:0);
   // Each plastic bar is an actual collider; the eraser and attached metal key have separate shapes.
