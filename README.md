@@ -95,3 +95,6 @@ Supported resting bodies temporarily become static at their measured pose; dynam
 
 ## v0.6.7
 Resting supports tracked; an upper cage wakes if its supporting cage moves or disappears, including when a prize is lifted out. Grasp weight uses original mass even during rest stabilization. Full pile idle and four aimed draws in actual Cannon-es isolated runtime: {"idle":{"settled":true,"drift":0,"recoveries":0},"draws":[{"n":23,"won":[23],"hooks":1,"peak":0.5361359564061092,"recoveries":0,"hole":1},{"n":10,"won":[23,10],"hooks":2,"peak":0.5998081264926842,"recoveries":0,"hole":2},{"n":15,"won":[23,10,15],"hooks":3,"peak":0.5999965776355857,"recoveries":0,"hole":3},{"n":20,"won":[23,10,15,20],"hooks":4,"peak":0.5999965776355857,"recoveries":0,"hole":5}]}. Added full-pile idle regression. Browser deployment and visual QA remain outstanding.
+
+## v0.6.8
+Preserve v0.6.7 settling and aperture hooks. Distinct fingers can retain different cages concurrently under one actuator force budget, with independent overload and release. Full key articulation and exact lattice interlock remain separate work.

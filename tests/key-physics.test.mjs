@@ -1,5 +1,5 @@
 import test from "node:test";import assert from "node:assert/strict";
-import {makePhysics,purchase,start,step,aim,bounds,chute} from "../src/key-physics.js";
+import {makePhysics,purchase,start,step,aim,bounds,chute,finishGrip} from "../src/key-physics.js";
 test("simulated packages grant the correct credits and consume exactly one per attempt",()=>{const s=makePhysics([1]);assert.equal(start(s),false);for(const n of [1,3,6,12])assert.equal(purchase(s,n),true);assert.equal(purchase(s,2),false);assert.equal(s.credits,22);assert.equal(start(s),true);assert.equal(s.credits,21);assert.equal(start(s),false)});
 test("cages are actual compound bodies with attached key collision shapes",()=>{const s=makePhysics([1,2]);assert.equal(s.cages.length,2);assert.equal(s.cages[0].body.shapes.length,28);assert.equal(s.cages[0].body.shapes[0].collisionFilterMask,1);assert.equal(s.cages[0].body.shapes[1].collisionFilterMask,2);assert.ok(s.cages[0].body.mass>.009&&s.cages[0].body.mass<.016);assert.notEqual(s.cages[0].body.mass,s.cages[1].body.mass);aim(s,5,-5,5);assert.equal(s.x,bounds.x);assert.equal(s.z,-bounds.z)});
 test("a cage falling into the chute is awarded once, not by claw distance",()=>{const s=makePhysics([1]);const c=s.cages[0];c.body.position.set(chute.x,.55,chute.z);c.body.velocity.set(0,-.2,0);c.body.aabbNeedsUpdate=true;step(s,1/60);assert.deepEqual(s.won,[1]);assert.equal(c.active,false);step(s,1/60);assert.deepEqual(s.won,[1])});
@@ -13,3 +13,5 @@ test("idle pile remains stationary after settling",()=>{const s=makePhysics([1,2
 test("separate contact layers let fingers enter the lattice without striking the solid proxy",()=>{const s=makePhysics([1]);const b=s.cages[0].body,tip=s.fingers[0][0].shapes[0];assert.equal(b.shapes[0].collisionFilterMask&tip.collisionFilterGroup,0);assert.ok(b.shapes[1].collisionFilterMask&tip.collisionFilterGroup)});
 
 test("key collisions do not duplicate bulk cage contacts",()=>{const s=makePhysics([1]);assert.equal(s.cages[0].body.shapes[25].collisionFilterMask,2)});
+
+test("distinct inserted fingers may hold separate cages under one force budget",()=>{const s=makePhysics([1,2]);s.fingerContacts=s.cages.map((c,i)=>({c,i,j:6,p:c.body.position.vsub(c.body.position),kind:"hole",under:true}));finishGrip(s);assert.equal(s.hook.groups.length,2);assert.equal(s.anchors.length,2);assert.ok(s.hook.budget<=.83);assert.equal(s.statsExtra.multi,2)});

@@ -69,7 +69,7 @@ function next(s,p){s.phase=p;s.time=0}
 const probeRails=[...bars,eraserSpec.map(v=>v*cageScale)];
 function unhook(s){
  if(!s.hook)return;
- const body=s.hook.c.body;body.collisionFilterMask=BULK|FINGER;
+ for(const h of s.hook.groups)h.c.body.collisionFilterMask=BULK|FINGER;
  for(const {anchor,constraint} of s.anchors){s.world.removeConstraint(constraint);s.world.removeBody(anchor)}
  s.anchors=[];s.hook=null;
 }
@@ -135,42 +135,52 @@ function closeFingers(s,desired,refresh=true){
   if(pressure>.004){thaw(hit.c);b.applyForce(vec(-Math.cos(a)*pressure,0,Math.sin(a)*pressure),point.vsub(b.position))}
  }
 }
-function attach(s,hits,quality){
- const c=hits[0].c,body=c.body;thaw(c);
- s.hook={c,hits,budget:quality.force,overload:0,startY:body.position.y};
- for(const hit of hits)s.statsExtra[hit.kind==="side"?"friction":hit.kind]++;
- body.collisionFilterMask=BULK;
- for(const hit of hits){
-  const tip=vec(...fingerPointAt(s,hit.i,hit.j)),point=body.pointToWorldFrame(hit.p);
-  const anchor=new Body({mass:0,type:Body.KINEMATIC,collisionFilterGroup:0,collisionFilterMask:0,position:point});
-  s.world.addBody(anchor);
-  const constraint=new PointToPointConstraint(body,hit.p,anchor,vec(),quality.force/hits.length);
-  constraint.collideConnected=false;
-  for(const eq of constraint.equations)eq.setSpookParams(6500,9,1/120);
-  s.world.addConstraint(constraint);s.anchors.push({anchor,constraint,hit,offset:point.vsub(tip)});
+function attach(s,groups){
+ const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9));
+ s.hook={c:groups[0].hits[0].c,groups:[],budget:sum*factor};
+ for(const {hits,quality} of groups){
+  const c=hits[0].c,body=c.body;thaw(c);
+  const h={c,hits,budget:quality.force*factor,overload:0,startY:body.position.y};s.hook.groups.push(h);
+  body.collisionFilterMask=BULK;
+  for(const hit of hits){
+   s.statsExtra[hit.kind==="side"?"friction":hit.kind]++;
+   const tip=vec(...fingerPointAt(s,hit.i,hit.j)),point=body.pointToWorldFrame(hit.p);
+   const anchor=new Body({mass:0,type:Body.KINEMATIC,collisionFilterGroup:0,collisionFilterMask:0,position:point});
+   s.world.addBody(anchor);
+   const limit=h.budget/hits.length,constraint=new PointToPointConstraint(body,hit.p,anchor,vec(),limit);constraint.collideConnected=false;
+   for(const eq of constraint.equations)eq.setSpookParams(6500,9,1/120);
+   s.world.addConstraint(constraint);s.anchors.push({anchor,constraint,hit,h,limit,offset:point.vsub(tip)});
+  }
+  body.wakeUp();s.stats.hooks++;s.stats.graspCounts[hits.length]++;
  }
- body.wakeUp();s.stats.hooks++;s.stats.graspCounts[hits.length]++;
+ s.statsExtra.multi=Math.max(s.statsExtra.multi||0,groups.length);
 }
-function finishGrip(s){
+export function finishGrip(s){
  const groups=new Map();
  for(const hit of s.fingerContacts){const list=groups.get(hit.c)||[];list.push(hit);groups.set(hit.c,list)}
  const valid=[...groups.values()].map(hits=>{const hooks=hits.filter(h=>h.kind!=="side"),quality=graspBudget(hits,hits[0].c.restMass,9.81/cabinetScale);const area=triangleQuality(hits.map(h=>({...h,p:arr(h.p)})));quality.valid=hooks.length>0||hits.length===3&&area>.00012&&quality.valid;quality.force=Math.min(.83,hooks.length*.25+(hits.length-hooks.length)*.14);return {hits,quality,hooks,area}}).filter(q=>q.quality.valid);
  valid.sort((a,b)=>b.hooks.length-a.hooks.length||b.area-a.area||b.hits.length-a.hits.length);
- if(valid.length)attach(s,valid[0].hits,valid[0].quality);
+ if(valid.length)attach(s,valid);
 }
+function releaseGroup(s,h){
+ h.c.body.collisionFilterMask=BULK|FINGER;
+ for(const item of s.anchors.filter(x=>x.h===h)){s.world.removeConstraint(item.constraint);s.world.removeBody(item.anchor)}
+ s.anchors=s.anchors.filter(x=>x.h!==h);s.hook.groups=s.hook.groups.filter(x=>x!==h);
+ if(!s.hook.groups.length)s.hook=null;else s.hook.c=s.hook.groups[0].c;
+}
+function releaseCage(s,c){const h=s.hook?.groups.find(h=>h.c===c);if(h)releaseGroup(s,h)}
 function updateGrip(s,dt){
- const h=s.hook;if(!h)return;
- let maxError=0;
- for(const {anchor,hit,offset} of s.anchors){
-  const target=vec(...fingerPointAt(s,hit.i,hit.j)).vadd(offset);
-  target.vsub(anchor.position,anchor.velocity);anchor.velocity.scale(1/dt,anchor.velocity);if(anchor.velocity.length()>1.5)anchor.velocity.scale(1.5/anchor.velocity.length(),anchor.velocity);
-  const point=h.c.body.pointToWorldFrame(hit.p);
-  maxError=Math.max(maxError,point.distanceTo(target));
+ if(!s.hook)return;
+ for(const h of [...s.hook.groups]){
+  let maxError=0;
+  for(const {anchor,hit,offset} of s.anchors.filter(a=>a.h===h)){
+   const target=vec(...fingerPointAt(s,hit.i,hit.j)).vadd(offset);target.vsub(anchor.position,anchor.velocity);anchor.velocity.scale(1/dt,anchor.velocity);if(anchor.velocity.length()>1.5)anchor.velocity.scale(1.5/anchor.velocity.length(),anchor.velocity);
+   maxError=Math.max(maxError,h.c.body.pointToWorldFrame(hit.p).distanceTo(target));
+  }
+  h.overload=maxError>.018?h.overload+dt:Math.max(0,h.overload-dt*2);
+  if(h.overload>.25||maxError>.055){releaseGroup(s,h);s.stats.slips++;s.notice="망이 미끄러졌어요.";continue}
+  s.stats.peakLift=Math.max(s.stats.peakLift,h.c.body.position.y-h.startY);h.c.body.wakeUp();
  }
- h.overload=maxError>.018?h.overload+dt:Math.max(0,h.overload-dt*2);
- if(h.overload>.25||maxError>.055){unhook(s);s.stats.slips++;s.notice="망이 미끄러졌어요.";return}
- s.stats.peakLift=Math.max(s.stats.peakLift,h.c.body.position.y-h.startY);
- h.c.body.wakeUp();
 }
 const smooth=t=>t*t*(3-2*t);
 function substep(s,dt){
@@ -180,7 +190,7 @@ if(s.phase==="idle"&&s.settled)return;
  else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip,Math.floor(s.time*120+.1)%4===0||t(.78)===1);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
  else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45)));if(t(1.45)===1)next(s,"transfer")}
  else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z,smooth(t(1.10)));if(t(1.10)===1)next(s,"release")}
- else if(s.phase==="release"){if(!s.releaseAngles)s.releaseAngles=s.angles.slice();const r=clamp((s.time-.15)/.32,0,1);if(s.hook){for(const {constraint} of s.anchors)for(const eq of constraint.equations){const limit=s.hook.budget/s.anchors.length*(1-r);eq.maxForce=limit;eq.minForce=-limit}if(r>.45)unhook(s)}s.grip=1-r;s.angles=s.releaseAngles.map(a=>mix(a,openAngle,smooth(r)));if(t(1.20)===1)next(s,"return")}
+ else if(s.phase==="release"){if(!s.releaseAngles)s.releaseAngles=s.angles.slice();const r=clamp((s.time-.15)/.32,0,1);if(s.hook){for(const item of s.anchors)for(const eq of item.constraint.equations){const limit=item.limit*(1-r);eq.maxForce=limit;eq.minForce=-limit}if(r>.45)unhook(s)}s.grip=1-r;s.angles=s.releaseAngles.map(a=>mix(a,openAngle,smooth(r)));if(t(1.20)===1)next(s,"return")}
  else if(s.phase==="return"){s.x=mix(chute.x,home.x,t(.75));s.z=mix(chute.z,home.z,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
  moveFingers(s,dt);updateGrip(s,dt);s.world.step(dt);
  const supported=new Set(),supports=new Map();const byBody=new Map(s.cages.filter(c=>c.active).map(c=>[c.body,c]));for(const eq of s.world.contacts){if(eq.ni.y<-.5){supported.add(eq.bi);const a=supports.get(eq.bi)||[];a.push(eq.bj);supports.set(eq.bi,a)}if(eq.ni.y>.5){supported.add(eq.bj);const a=supports.get(eq.bj)||[];a.push(eq.bi);supports.set(eq.bj,a)}const a=byBody.get(eq.bi),b=byBody.get(eq.bj);if(a?.frozen&&b&&!b.frozen&&b.body.velocity.length()>.12)thaw(a);if(b?.frozen&&a&&!a.frozen&&a.body.velocity.length()>.12)thaw(b)}
@@ -190,15 +200,15 @@ if(s.phase==="idle"&&s.settled)return;
   // A win requires passage below the deck, into the physically enclosed shaft.
   const body=c.body;
   if(p.y<.59&&p.y>.425&&p.x>-.369&&p.x<-.185&&p.z>-.326&&p.z<-.116){
-   if(s.hook?.c===c)unhook(s);c.active=false;s.world.removeBody(body);s.won.push(c.number);s.notice=String(c.number).padStart(2,"0")+"번 열쇠 획득!";
+   releaseCage(s,c);c.active=false;s.world.removeBody(body);s.won.push(c.number);s.notice=String(c.number).padStart(2,"0")+"번 열쇠 획득!";
   }else if(p.y<.36||Math.abs(p.x)>.48||Math.abs(p.z)>.40||!Number.isFinite(p.x+p.y+p.z)){
    // Exceptional numerical escape: restore the last valid supported pose, not a new airborne spawn.
-   s.statsExtra.recoveries++;if(s.hook?.c===c)unhook(s);body.position.copy(c.lastSafe);body.quaternion.copy(c.lastRotation);body.velocity.setZero();body.angularVelocity.setZero();body.aabbNeedsUpdate=true;body.wakeUp();
+   s.statsExtra.recoveries++;releaseCage(s,c);body.position.copy(c.lastSafe);body.quaternion.copy(c.lastRotation);body.velocity.setZero();body.angularVelocity.setZero();body.aabbNeedsUpdate=true;body.wakeUp();
   }else{
    if(c.frozen){if(c.supports.some(b=>{const other=byBody.get(b);return other?!other.frozen&&other.body.sleepState!==Body.SLEEPING:!s.world.bodies.includes(b)}))thaw(c);else continue;}
    const speed=body.velocity.length(),spin=body.angularVelocity.length();
    const stable=body.position.distanceTo(c.restPosition)<.004&&Math.abs(body.quaternion.x*c.restRotation.x+body.quaternion.y*c.restRotation.y+body.quaternion.z*c.restRotation.z+body.quaternion.w*c.restRotation.w)>.9985;
-   if(s.hook?.c!==c&&supported.has(body)&&stable&&speed<.22&&spin<1.0){
+   if(!s.hook?.groups.some(h=>h.c===c)&&supported.has(body)&&stable&&speed<.22&&spin<1.0){
     c.quiet+=dt;
     if(c.quiet>.40){c.lastSafe.copy(p);c.lastRotation.copy(body.quaternion);if(s.phase==="idle")freeze(c,supports.get(body)||[]);else body.sleep()}
    }else if(body.sleepState!==Body.SLEEPING){c.quiet=0;c.restPosition.copy(p);c.restRotation.copy(body.quaternion)}
