@@ -1,4 +1,4 @@
-# SEANGAMES · Arcade v0.3.0
+# SEANGAMES · Arcade v0.3.1
 
 3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Machines are procedural placeholders; no actual prize draws, accounts or payments yet.
 
@@ -18,7 +18,8 @@ WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift 
 
 - src/main.js: navigation, interaction, render loop
 - src/room.js: fixed-size room, marble atlas and reflection, silk walls, exposed ceiling, proximity sliding doors and shadow setup
+- src/surfaces.js: procedural marble mineral fields, silk albedo and micro-normal maps
 - src/machines.js: replaceable machine factories
 - src/style.css: overlays and mobile controls
 
-Space dimensions 10 x 14 m; ceiling 3 m. Exterior landing is decorative, with a map boundary. Placeholder cabinets, no final GLB assets. Supabase is intentionally deferred. Browser build/render testing is required before release.
+Space dimensions 10 x 14 m; ceiling 3 m. Exterior landing is decorative, with a map boundary. Refined procedural cabinets, no final GLB assets. Static cabinet shadows are cached until physical gameplay is introduced. Supabase is intentionally deferred. Browser build/render testing is required before release.
