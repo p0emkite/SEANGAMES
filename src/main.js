@@ -101,7 +101,9 @@ async function init(){
   paying=true;orbit=null;
   const screen=zone.paymentScreen;screen.computeWorldMatrix(true);
   const target=screen.getAbsolutePosition().clone();
-  camera.position.copyFrom(target.add(new Vector3(0,0,-.27)));camera.setTarget(target);camera.fov=.72;
+  const aspect=Math.max(.3,canvas.clientWidth/Math.max(1,canvas.clientHeight));
+  const distance=Math.max(.27,.143/(2*Math.tan(.36)*aspect)*1.18);
+  camera.position.copyFrom(target.add(new Vector3(0,0,-distance)));camera.setTarget(target);camera.fov=.72;
   $("payment-menu").hidden=false;positionPayment();syncUI();
  }
  function positionPayment(){
@@ -188,6 +190,7 @@ async function init(){
    if(score<best){near=machine;best=score}
   }
   $("inspect").hidden=!near||(!coarse&&!locked());
+  if(near){const action=keyGame.hasGame(near)?(keyGame.credits(near)>0?"플레이":"결제"):"확인";$("inspect").textContent=coarse?action:"E · "+action;}
 
  });
  syncUI();canvas.focus();engine.resize();
@@ -206,7 +209,7 @@ async function init(){
    if(frames===30)setTimeout(()=>{if(document.documentElement.dataset.renderState!=="context-lost")startOptional()},500);
   }catch(e){renderFailed=true;console.error("Render failure",e);document.documentElement.dataset.renderState="failed";$("error").hidden=false;$("error").textContent="3D 화면을 표시하지 못했습니다. ("+String(e?.message||e).slice(0,160)+")";if(mobile&&!safe)setTimeout(recover,500)}
  });
- function resize(){engine.resize();if(orbit){orbit.radius=fitGame();setOrbit()}if(paying)positionPayment()}
+ function resize(){engine.resize();if(orbit){orbit.radius=fitGame();setOrbit()}if(paying)showPayment()}
  window.addEventListener("resize",resize);window.visualViewport?.addEventListener("resize",resize);
  setTimeout(()=>{if(!frames&&!renderFailed&&document.documentElement.dataset.renderState!=="context-lost"){$("error").hidden=false;$("error").textContent="3D 화면을 불러오지 못했습니다. 새로고침해 주세요."}},12000);
 

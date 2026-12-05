@@ -55,3 +55,7 @@ The original two full-size cabinets are replaced by a single 0.93 m-wide central
 ## v0.5.3 key machine rework
 
 Two compact modules, fifty lockers retained. All six cage faces have 2×2 openings and a visibly attached silver key. Cannon-es 0.20 provides active-cabinet rigid-body collision, gravity, rotation, stacking, compound lattice colliders and limited-force hook constraints. Keys are attached compound shapes, not independent hinged rigid bodies; capture uses a tip-to-bar proximity approximation and actual chute entry for awards. Payment is simulated (no money, no network payment): 1/3/6/12 plays for 1000/3000/5000/10000 KRW, remaining credits retained per cabinet in the session. E opens the terminal, then selection plays the supplied audio excerpt and starts isolated cabinet orbit camera; drag to orbit, wheel zoom; mobile left joystick/right drag. Public deployment requires appropriate rights to the supplied sound. Actual browser/device QA required.
+
+## v0.5.4
+
+Payment camera fits narrow mobile screens; nearby machines display a contextual E/payment prompt. Physics tests check credit accounting, compound bodies, actual chute awards and tray settling. Tests are part of the Cloudflare build; browser QA is still required.

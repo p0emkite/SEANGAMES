@@ -1,4 +1,4 @@
-import {TransformNode,MeshBuilder,Vector3,Quaternion} from "@babylonjs/core";
+import {TransformNode,MeshBuilder,Vector3,Quaternion,Mesh} from "@babylonjs/core";
 import {makePhysics,start,step,aim,chute,purchase} from "./key-physics.js";
 import {guards,tray,cageScale} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
@@ -54,7 +54,7 @@ export function createKeyGame(scene,f,machines,lockerCells){
    const pivot=group("claw pivot "+i,head);pivot.rotation.y=i*Math.PI*2/3;
    const finger=group("claw finger",pivot);finger.position.x=.027;finger.position.y=-.035;
    const curve=[[0,0],[.020,-.020],[.038,-.042],[.043,-.065],[.038,-.090],[.026,-.112],[.018,-.125]].map(([x,y])=>new Vector3(x,y,0));
-   const tube=MeshBuilder.CreateTube("curved stainless finger",{path:curve,radius:.006,tessellation:8,cap:MeshBuilder.CAP_ALL},scene);tube.parent=finger;tube.scaling.z=.55;tube.material=metal;
+   const tube=MeshBuilder.CreateTube("curved stainless finger",{path:curve,radius:.006,tessellation:8,cap:Mesh.CAP_ALL},scene);tube.parent=finger;tube.scaling.z=.55;tube.material=metal;
    rod(pivot,"claw upper linkage",[.030,.012,0],[.043,-.061,0],.010,metal);
    const screw=cylinder(finger,"pivot rivet",.016,.009,0,0,0,metal);screw.rotation.x=Math.PI/2;
    arms.push(finger);
@@ -66,7 +66,7 @@ export function createKeyGame(scene,f,machines,lockerCells){
   const s=g.s;g.bridge.position.z=s.z;g.carriage.position.x=s.x;
   g.head.position.set(s.x,s.y,s.z);g.wire.scaling.y=Math.max(.02,1.50-s.y);g.wire.position.y=(1.50+s.y)/2;
   for(const arm of g.arms)arm.rotation.z=.48-s.grip*.92;
-  for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);o.rotationQuaternion=new Quaternion(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w)}
+  for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);if(!o.rotationQuaternion)o.rotationQuaternion=Quaternion.Identity();o.rotationQuaternion.set(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w)}
  }
  for(const g of games.values())visual(g);
  let selected=null,lastNotice="",dirty=true;
