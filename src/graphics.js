@@ -46,9 +46,13 @@ export async function installCabinetModels(scene,machines){
    for(const root of instance.rootNodes)root.parent=cabinet.root;
    const imported=instance.rootNodes.flatMap(root=>root.getChildMeshes()).filter(m=>m.getTotalVertices()>0);
    if(!imported.length){for(const root of instance.rootNodes)root.dispose();continue}
-   for(const mesh of imported){mesh.metadata={...mesh.metadata,cabinetGLB:true};mesh.receiveShadows=true;mesh.checkCollisions=false;}
+   // The game owns the tray, moving gantry and claw. Suppress their baked counterparts.
+   const baked=/linear gantry rail|cross gantry rail|carriage|cable guide|claw|prize tray/i;
+   const matches=mesh=>{for(let n=mesh;n&&n!==cabinet.root;n=n.parent)if(baked.test(n.name))return true;return false};
+   if(!imported.some(matches)){for(const root of instance.rootNodes)root.dispose();continue}
+   for(const mesh of imported){mesh.metadata={...mesh.metadata,cabinetGLB:true};mesh.receiveShadows=true;mesh.checkCollisions=false;if(matches(mesh))mesh.setEnabled(false);}
    // Keep the independent numbered cages and labels, and the old invisible collision shell.
-   for(const mesh of existing){if(["lattice","eraser","number plate","KEY BOX"].includes(mesh.name)||/^\d{2}$/.test(mesh.name))continue;mesh.visibility=0;mesh.isPickable=false;}
+   for(const mesh of existing){let game=false;for(let p=mesh;p&&p!==cabinet.root;p=p.parent)if(p.metadata?.gameplay){game=true;break}if(game||mesh.name==="KEY BOX")continue;mesh.visibility=0;mesh.isPickable=false;}
   }
  }catch(e){console.warn("GLB model load failed; keeping procedural cabinet",e)}
  // Keep the asset container alive; cloned materials and geometries are shared.

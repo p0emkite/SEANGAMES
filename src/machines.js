@@ -17,29 +17,34 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
  const bottom=.69,top=h-.20;
  for(const x of [-w/2+.025,w/2-.025])for(const z of [-.355,.355])box(root,"frame",.05,top-bottom,.05,x,(top+bottom)/2,z,accent,true);
  for(const x of [-w/2+.03,w/2-.03]){box(root,"side glass",.012,top-bottom,.66,x,(top+bottom)/2,0,glass);box(root,"strip",.016,top-bottom,.014,x,(top+bottom)/2,-.322,led)}
- box(root,"front glass",w-.09,top-bottom,.012,0,(top+bottom)/2,-.351,glass,true);for(const x of [-w/2+.055,w/2-.055])box(root,"window gasket",.011,top-bottom,.014,x,(top+bottom)/2,-.361,dark);for(const y of [bottom,top])box(root,"window rail",w-.09,.015,.018,0,y,-.362,metal);box(root,"floor tray",w-.08,.045,d-.09,0,bottom,0,white);
+ box(root,"front glass",w-.09,top-bottom,.012,0,(top+bottom)/2,-.351,glass,true);for(const x of [-w/2+.055,w/2-.055])box(root,"window gasket",.011,top-bottom,.014,x,(top+bottom)/2,-.361,dark);for(const y of [bottom,top])box(root,"window rail",w-.09,.015,.018,0,y,-.362,metal);if(cfg.type!=="key")box(root,"floor tray",w-.08,.045,d-.09,0,bottom,0,white);
+ if(cfg.type!=="key"){
  box(root,"rail",w-.14,.025,.035,0,top-.07,0,metal);box(root,"carriage",.13,.08,.13,0,top-.12,0,dark);box(root,"wire",.012,.16,.012,0,top-.23,0,metal);
  for(let j=0;j<3;j++){const a=j*Math.PI*2/3;const claw=box(root,"claw arm",.024,.13,.022,Math.cos(a)*.044,top-.36,Math.sin(a)*.044,metal);claw.rotation.z=Math.cos(a)*.45;claw.rotation.x=-Math.sin(a)*.45}
- for(let i=0;i<(mobile?8:16);i++){let x=((i%4)-1.5)*(w-.14)/4,z=mobile?(Math.floor(i/4)-.5)*.23:(Math.floor(i/4)-1.5)*.145;if(cfg.type==="key")cage(root,x,bottom+.078,z,i);else toy(root,x,bottom+.10,z,i,Math.min(.15,(w-.12)/4))}
+ }
+ for(let i=0;i<(cfg.type==="key"?0:mobile?8:16);i++){let x=((i%4)-1.5)*(w-.14)/4,z=mobile?(Math.floor(i/4)-.5)*.23:(Math.floor(i/4)-1.5)*.145;if(cfg.type==="key")cage(root,x,bottom+.078,z,i);else toy(root,x,bottom+.10,z,i,Math.min(.15,(w-.12)/4))}
  box(root,"control deck",w,.085,.19,0,.69,-.44,accent,true);box(root,"joystick shaft",.023,.065,.023,-w*.24,.75,-.45,metal);const joy=MeshBuilder.CreateSphere("joystick",{diameter:.062,segments:12},scene);joy.parent=root;joy.position.set(-w*.24,.795,-.45);joy.material=dark;
  const btn=MeshBuilder.CreateCylinder("button",{diameter:.069,height:.028,tessellation:16},scene);btn.parent=root;btn.position.set(w*.24,.75,-.45);btn.material=led;box(root,"chute rim",w*.52,.22,.027,0,.25,-.405,metal);box(root,"chute",w*.45,.155,.017,0,.25,-.423,dark);box(root,"chute lower lip",w*.47,.025,.04,0,.17,-.429,accent);box(root,"coin slot",.065,.11,.018,w*.36,.40,-.406,metal);box(root,"coin insert",.008,.040,.006,w*.36,.425,-.418,dark);box(root,"coin return",.036,.022,.012,w*.36,.368,-.418,dark);box(root,"credit display",.11,.032,.007,0,.743,-.44,dark);label(root,cfg.sign,w-.10,.13,0,h-.10,-.389,cfg.color,"#ffffff");
  return {...cfg,root,front:new Vector3(-Math.sin(root.rotation.y),0,-Math.cos(root.rotation.y)),height:h};}
  function lockers(x,z){
   const r=new TransformNode("key lockers",scene);r.position.set(x,0,z);const m=material("locker","#e6a6c6");
-  const liner=material("locker interior","#f3e9ef");
+  const liner=material("locker interior","#f3e9ef"),cells=[];
   box(r,"locker plinth",1.17,.15,.45,0,.075,0,m,true);
   for(let row=0;row<4;row++)for(let col=0;col<3;col++){
    const xx=(col-1)*.39,y=.35+row*.40;
    box(r,"compartment",.38,.39,.025,xx,y,.192,m,true);
    for(const side of [-1,1]){box(r,"locker side",.023,.39,.41,xx+side*.178,y,0,m,true);box(r,"locker shelf",.38,.023,.41,xx,y+side*.184,0,liner,true)}
    box(r,"locker light",.30,.010,.025,xx,y+.16,-.13,led);
-   toy(r,xx,y-.062,-.025,row+col,.20);
-   box(r,"door",.33,.33,.012,xx,y,-.216,glass);
-   for(const side of [-1,1]){box(r,"locker door frame",.018,.36,.026,xx+side*.17,y,-.222,m);box(r,"locker door frame",.36,.018,.026,xx,y+side*.17,-.222,m)}
-   const lock=MeshBuilder.CreateCylinder("lock cylinder",{diameter:.044,height:.022,tessellation:20},scene);lock.parent=r;lock.position.set(xx+.137,y,-.246);lock.rotation.x=Math.PI/2;lock.material=metal;
-   box(r,"keyway",.005,.017,.004,xx+.137,y,-.259,dark);
-   label(r,String(row*3+col+1).padStart(2,"0"),.085,.032,xx-.11,y+.135,-.242,"#f7eaf2","#593d5c");
-  }return r
+   const prize=new TransformNode("locker prize",scene);prize.parent=r;prize.position.set(xx,y-.062,-.025);prize.metadata={gameplay:true};toy(prize,0,0,0,row+col,.20);
+   const door=new TransformNode("locker hinge",scene);door.parent=r;door.position.set(xx-.17,y,-.222);door.metadata={gameplay:true};
+   box(door,"door",.33,.33,.012,.17,0,.006,glass);
+   for(const side of [-1,1]){box(door,"locker door frame",.018,.36,.026,.17+side*.17,0,0,m);box(door,"locker door frame",.36,.018,.026,.17,side*.17,0,m)}
+   const lock=MeshBuilder.CreateCylinder("lock cylinder",{diameter:.044,height:.022,tessellation:mobile?10:20},scene);lock.parent=door;lock.position.set(.307,0,-.024);lock.rotation.x=Math.PI/2;lock.material=metal;
+   box(door,"keyway",.005,.017,.004,.307,0,-.037,dark);
+   const number=row*3+col+1;label(door,String(number).padStart(2,"0"),.085,.032,.06,.135,-.020,"#f7eaf2","#593d5c");
+   cells.push({number,door,prize,open:false,taken:false,openTime:0});
+
+  }return {root:r,cells,name:"경품 로커",type:"locker",front:new Vector3(0,0,-1),height:1.75}
  }
  function kuji(cfg){const root=new TransformNode(cfg.name,scene);root.position.set(cfg.x,0,cfg.z);const m=material("counter",cfg.color);box(root,"counter",2.0,.92,.82,0,.46,0,m,true);box(root,"top",2.08,.06,.88,0,.95,0,white);box(root,"display back",2.0,1.05,.07,0,1.46,.36,m,true);for(let row=0;row<2;row++){box(root,"shelf",1.95,.045,.38,0,1.03+row*.43,.14,white);for(let i=0;i<5;i++){const p=material("gift",["#d9a9d9","#c9dfea","#f0cda7"][i%3]);box(root,"prize package",.25,.29,.20,(i-2)*.35,1.20+row*.43,.12,p)}}label(root,"KUJI / PRIZE DRAW",1.9,.16,0,1.92,.30,"#a990c5","#ffffff");return {...cfg,root,front:new Vector3(0,0,-1),height:1.92}}
  return {box,material,label,machine,lockers,kuji};

@@ -2,7 +2,8 @@
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SEANGAMES</title></head><body>
 <canvas id="world" tabindex="0" aria-label="3D 뽑기방"></canvas>
 <div id="game-version" aria-label="게임 버전"></div>
-<div id="controls" hidden><button data-dir="up" aria-label="앞으로">▲</button><div><button data-dir="left" aria-label="왼쪽">◀</button><button data-dir="down" aria-label="뒤로">▼</button><button data-dir="right" aria-label="오른쪽">▶</button></div></div>
+<div id="joystick" hidden aria-hidden="true"><div id="joystick-knob"></div></div>
+<section id="key-panel" hidden aria-label="열쇠뽑기"><div id="key-count"></div><div id="key-result" role="status"></div><div id="key-actions"><button id="drop">뽑기</button></div><div id="locker-grid" hidden></div></section>
 <button id="inspect" hidden aria-label="기기 확인">◎</button><button id="exit" hidden aria-label="돌아가기">×</button>
 <div id="error" hidden role="alert"></div>
 <script type="module" src="/src/main.js"></script></body></html>

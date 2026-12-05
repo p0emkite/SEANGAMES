@@ -2,6 +2,8 @@ import "./style.css";
 import {version} from "../package.json";
 import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
+import {createKeyGame} from "./key-game.js";
+import {createJoystick} from "./joystick.js";
 import {createRoom} from "./room.js";
 import {installPolyHaven} from "./polyhaven.js";
 import {setupGraphics,upgradeMaterials,installCabinetModels} from "./graphics.js";
@@ -35,14 +37,15 @@ async function init(){
  {name:"일반뽑기 02",sign:"PLUSH",type:"normal",x:4.2,z:-2.3,rot:Math.PI/2,color:"#e5b3ce"},
  {name:"일반뽑기 03",sign:"PLUSH",type:"normal",x:4.2,z:-1.2,rot:Math.PI/2,color:"#d4b8e8"},
  {name:"일반뽑기 04",sign:"PLUSH",type:"normal",x:4.2,z:-.1,rot:Math.PI/2,color:"#a8cae6"}
- ];const machines=specs.map(f.machine);f.lockers(-1.45,5.7);machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
+ ];const machines=specs.map(f.machine);const lockers=f.lockers(-1.45,5.7);machines.push(lockers);machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
+ const keyGame=createKeyGame(scene,f,machines,lockers.cells);
  if(!mobile){upgradeMaterials(scene);await installCabinetModels(scene,machines);room.addShadows()}
  else{
   // Batch static opaque decorations only; preserve each moving door, floor, wall and collider.
   const groups=new Map();
   for(const mesh of [...scene.meshes]){
    if(mesh.checkCollisions||!mesh.isVisible||!mesh.material||mesh.material.alpha<.99||mesh.material.diffuseTexture||mesh.name==="map boundary")continue;
-   let moving=false;for(let parent=mesh.parent;parent;parent=parent.parent)if(parent.name==="automatic sliding leaf"){moving=true;break}
+   let moving=false;for(let parent=mesh.parent;parent;parent=parent.parent)if(parent.name==="automatic sliding leaf"||parent.metadata?.gameplay){moving=true;break}
    if(moving)continue;
    const key=mesh.material.uniqueId;const group=groups.get(key)||[];group.push(mesh);groups.set(key,group);
   }
@@ -54,17 +57,16 @@ async function init(){
   for(const mesh of scene.meshes)if(!mesh.checkCollisions&&mesh.name!=="door glass")mesh.isPickable=false;
  }
  let selected=null,near=null,saved=null,drag=null,lockFailed=false;
- const held=new Set(),keys=new Set(),coarse=mobile;
+ const keys=new Set(),coarse=mobile,joystick=createJoystick(canvas);
  const locked=()=>document.pointerLockElement===canvas;
  const active=()=>!selected;
  const pitch=1.553;
  function rotate(dx,dy){camera.rotation.y+=dx*.0026;camera.rotation.x=Math.max(-pitch,Math.min(pitch,camera.rotation.x+dy*.0026));camera.rotation.z=0}
- function stop(){held.clear();keys.clear();camera.cameraDirection.setAll(0);camera.cameraRotation.setAll(0)}
+ function stop(){joystick.reset();drag=null;keys.clear();camera.cameraDirection.setAll(0);camera.cameraRotation.setAll(0)}
  function syncUI(){
   document.body.classList.toggle("fps-locked",locked());
-  $("controls").hidden=!coarse||!!selected;
-  $("inspect").hidden=!coarse||!near||!!selected;
-  $("exit").hidden=!selected||!coarse;
+  $("inspect").hidden=!near||!!selected||(!coarse&&!locked());
+  $("exit").hidden=!selected;
  }
  function requestLock(){if(coarse||selected||locked())return;try{const p=canvas.requestPointerLock();if(p&&typeof p.catch==="function")p.catch(()=>{lockFailed=true})}catch(e){lockFailed=true}}
  document.addEventListener("pointerlockchange",()=>{if(!locked())stop();else lockFailed=false;syncUI()});
@@ -72,37 +74,55 @@ async function init(){
  document.addEventListener("mousemove",e=>{if(locked()&&!selected)rotate(e.movementX,e.movementY)});
  function interact(){
   if(selected){leave();return}if(!near)return;
-  selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone()};stop();if(locked())document.exitPointerLock();
-  camera.position.copyFrom(selected.root.position.add(selected.front.scale(1.40)));camera.position.y=selected.type==="mini"?1.30:1.55;camera.setTarget(selected.root.position.add(new Vector3(0,selected.height*.67,0)));syncUI();
+  selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov};stop();if(locked())document.exitPointerLock();
+  const isKey=keyGame.hasGame(selected),isLocker=selected.type==="locker";
+  const portrait=canvas.clientHeight>canvas.clientWidth;
+  camera.position.copyFrom(selected.root.position.add(selected.front.scale(isKey||isLocker?(portrait?2.12:1.42):1.40)));
+  camera.position.y=isKey?1.78:isLocker?1.35:selected.type==="mini"?1.30:1.55;
+  camera.fov=isKey||isLocker?(portrait?1.24:1.04):saved.fov;
+  camera.setTarget(selected.root.position.add(new Vector3(0,isKey?1.06:isLocker?.92:selected.height*.67,0)));
+  keyGame.enter(selected);syncUI();
  }
- function leave(){if(!selected)return;selected=null;camera.position.copyFrom(saved.position);camera.rotation.copyFrom(saved.rotation);stop();syncUI();canvas.focus()}
+ function leave(){if(!selected||!keyGame.leave())return;selected=null;camera.position.copyFrom(saved.position);camera.rotation.copyFrom(saved.rotation);camera.fov=saved.fov;stop();syncUI();canvas.focus()}
  $("inspect").onclick=interact;$("exit").onclick=leave;
  const movement=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","ShiftLeft","ShiftRight"]);
  window.addEventListener("keydown",e=>{
   if(e.code==="Escape"&&selected){leave();return}
   if(e.code==="KeyE"&&!e.repeat){e.preventDefault();interact();return}
-  if(active()&&movement.has(e.code)){e.preventDefault();keys.add(e.code)}
+  if(selected&&keyGame.hasGame(selected)&&e.code==="Space"){e.preventDefault();if(!e.repeat)keyGame.drop();return}
+  if((active()||keyGame.hasGame(selected))&&movement.has(e.code)){e.preventDefault();keys.add(e.code)}
  });
  window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",stop);document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
- for(const btn of document.querySelectorAll("[data-dir]")){const d=btn.dataset.dir;btn.onpointerdown=e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);held.add(d)};for(const evt of ["pointerup","pointercancel","lostpointercapture"])btn.addEventListener(evt,()=>held.delete(d))}
  canvas.addEventListener("pointerdown",e=>{
-  if(selected){if(!coarse&&e.button===2)leave();return}
-  if(!coarse&&!locked()&&!lockFailed){canvas.focus();requestLock();return}
-  if(e.pointerType==="touch"||lockFailed){drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)}
+  if(coarse){
+   if(selected&&!keyGame.hasGame(selected))return;
+   e.preventDefault();
+   const rect=canvas.getBoundingClientRect();
+   if(e.clientX<rect.left+rect.width*.52){joystick.begin(e);return}
+   if(!selected&&!drag){drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)}
+   return;
+  }
+  if(selected){if(e.button===2)leave();return}
+  if(!locked()&&!lockFailed){canvas.focus();requestLock();return}
+  if(lockFailed){drag={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId)}
  });
  canvas.addEventListener("contextmenu",e=>e.preventDefault());
- canvas.addEventListener("pointermove",e=>{if(drag?.id!==e.pointerId||selected)return;rotate((e.clientX-drag.x)*1.45,(e.clientY-drag.y)*1.45);drag.x=e.clientX;drag.y=e.clientY});
- for(const evt of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(evt,e=>{if(drag?.id===e.pointerId)drag=null});
+ canvas.addEventListener("pointermove",e=>{if(joystick.move(e))return;if(drag?.id!==e.pointerId||selected)return;rotate((e.clientX-drag.x)*1.45,(e.clientY-drag.y)*1.45);drag.x=e.clientX;drag.y=e.clientY});
+ for(const evt of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(evt,e=>{joystick.end(e);if(drag?.id===e.pointerId)drag=null});
  scene.onBeforeRenderObservable.add(()=>{
   const dt=Math.min(engine.getDeltaTime(),50)*.001;room.updateDoor(camera.position,dt);
+  const up=keys.has("KeyW")||keys.has("ArrowUp"),down=keys.has("KeyS")||keys.has("ArrowDown"),left=keys.has("KeyA")||keys.has("ArrowLeft"),right=keys.has("KeyD")||keys.has("ArrowRight");
+  let x=Number(right)-Number(left)+joystick.x,z=Number(up)-Number(down)-joystick.y;
+  const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}
+  keyGame.update(dt,x,z);
   if(selected)return;
   camera.position.y=1.62;camera.rotation.x=Math.max(-pitch,Math.min(pitch,camera.rotation.x));
-  const up=held.has("up")||keys.has("KeyW")||keys.has("ArrowUp"),down=held.has("down")||keys.has("KeyS")||keys.has("ArrowDown"),left=held.has("left")||keys.has("KeyA")||keys.has("ArrowLeft"),right=held.has("right")||keys.has("KeyD")||keys.has("ArrowRight");
   const front=new Vector3(Math.sin(camera.rotation.y),0,Math.cos(camera.rotation.y)),side=new Vector3(Math.cos(camera.rotation.y),0,-Math.sin(camera.rotation.y));
-  const v=front.scale(Number(up)-Number(down)).add(side.scale(Number(right)-Number(left)));
-  if(v.lengthSquared()>0){const speed=keys.has("ShiftLeft")||keys.has("ShiftRight")?3.6:2.0;camera.cameraDirection.addInPlace(v.normalize().scale(dt*speed))}
+  const v=front.scale(z).add(side.scale(x));
+  if(v.lengthSquared()>0){const speed=keys.has("ShiftLeft")||keys.has("ShiftRight")?3.6:2.0;camera.cameraDirection.addInPlace(v.scale(dt*speed))}
   near=null;let dist=2.05;for(const m of machines){const v=camera.position.subtract(m.root.position);v.y=0;const d=v.length();if(d<dist&&Vector3.Dot(v,m.front)>.35){near=m;dist=d}}
-  if(coarse)$("inspect").hidden=!near;
+  $("inspect").hidden=!near||(!coarse&&!locked());
+
  });
  syncUI();canvas.focus();engine.resize();
  let frames=0,optionalStarted=false,renderFailed=false;

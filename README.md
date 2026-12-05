@@ -1,6 +1,6 @@
-# SEANGAMES · Arcade v0.4.4
+# SEANGAMES · Arcade v0.5.0
 
-3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; no actual prize draws, accounts or payments yet.
+3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; first key draw MVP with session-only rewards; no accounts or payments yet.
 
 ## Local
 
@@ -12,7 +12,7 @@ Connect the private GitHub repository, production branch main, project name sean
 
 ## Controls
 
-WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift to sprint, E to inspect, E/Esc to leave inspection. Drag fallback when pointer lock is unavailable. Touch direction buttons and drag on mobile. Desktop high graphics fixed; mobile automatically uses a compatibility renderer. No desktop HUD except a small top-right version indicator sourced from package.json; the first click activates pointer lock. Mobile keeps icon-only controls.
+WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift to sprint, E to inspect, E/Esc to leave inspection. Drag fallback when pointer lock is unavailable. Floating analog joystick on the left and independent right-side drag on mobile. Desktop high graphics fixed; mobile automatically uses a compatibility renderer. No desktop HUD except a small top-right version indicator sourced from package.json; the first click activates pointer lock. Mobile keeps icon-only controls.
 
 ## Structure
 
@@ -39,3 +39,7 @@ Mobile renders procedural geometry with StandardMaterial first, no HDR, shadow m
 ## v0.4.4 mobile context-loss recovery
 
 Mobile uses WebGL 1, no MSAA, a smaller backbuffer, shared box geometry, reduced prize geometry, cached small labels, fewer lights and batched static meshes. Selected Poly Haven mobile diffuse maps are 1K, uploaded sequentially after 30 frames. On context loss, restoration is attempted for 1.8 seconds; if unavailable the page switches once to `?compat=1`, which skips external surface uploads and uses plain fallback surfaces and a smaller backbuffer. No automatic reload loop. Desktop PBR remains unchanged. Actual iOS testing is still needed.
+
+## Key draw MVP v0.5.0
+
+Two key cabinets each contain six uniquely numbered cages matching the twelve lockers. Approach a machine and press E or tap the inspect icon. WASD/arrows or the floating joystick aim the claw; Space or the draw button starts the cycle. Centered contact captures a cage, edge contact slips, and misses return empty. Approach lockers and select an owned number to open it and claim a prize. Inventory is session-only; no paid currency. The simulation is kinematic and deterministic, not a Havok rigid-body/mesh-contact implementation. Mobile WebGL1 compatibility remains in place. `npm test` covers capture, slip, miss, movement bounds and cycle completion; build runs tests before asset preparation. Device testing is required.
