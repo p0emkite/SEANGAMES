@@ -1,5 +1,5 @@
 import {MeshBuilder,Mesh,Vector3,TransformNode,StandardMaterial,Color3,DynamicTexture,VertexBuffer} from "@babylonjs/core";
-import {cageBars,keyCabinetHeight} from "./cage-geometry.js";
+import {cageBars,keyCabinetHeight,chuteLeft,chuteRight,chuteBack,chuteFront} from "./cage-geometry.js";
 import {cabinetScale} from "./play-view.js";
 export function createFactory(scene,{mobile=false,safe=false}={}){
  const mats=new Map(),labels=new Map(),parts=new Map();let unitBox=null,numberAtlas=null;
@@ -37,7 +37,16 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
  function lattice(parent,mat){return sharedPart(parent,"cage lattice",cageBars(),mat)}
  function cage(root,x,y,z,i){const m=i%2?pink:yellow;const s=.105,t=.011;for(const a of (mobile?[-1,1]:[-1,0,1]))for(const b of [-1,1]){box(root,"lattice",s,t,t,x,y+b*s/2,z+a*s/2,m);box(root,"lattice",t,s,t,x+a*s/2,y,z+b*s/2,m);box(root,"lattice",t,t,s,x+b*s/2,y+a*s/2,z,m)}box(root,"eraser",.068,.035,.065,x,y,z,white);box(root,"number plate",.071,.004,.039,x,y+.057,z,m);const tag=label(root,String(i+1).padStart(2,"0"),.061,.030,x,y+.060,z,i%2?"#f48bb5":"#f6cf45","#302d2b");tag.rotation.x=Math.PI/2;}
  function machine(cfg){const root=new TransformNode(cfg.name,scene);root.position.set(cfg.x,0,cfg.z);root.rotation.y=cfg.rot||0;const accent=material("cabinet",cfg.color);const w=cfg.type==="mini"?.65:.93,h=cfg.type==="mini"?1.48:cfg.type==="key"?keyCabinetHeight:1.88,d=.76;
- box(root,"base",w,.64,d,0,.32,0,accent,true);box(root,"front service panel",w-.06,.53,.016,0,.345,-.389,accent);for(const x of [-w/2+.032,w/2-.032])box(root,"panel edge",.009,.51,.009,x,.345,-.401,metal);box(root,"kick",w-.05,.075,d+.01,0,.065,0,dark);box(root,"top",w,.20,d,0,h-.1,0,accent,true);box(root,"header lower trim",w-.02,.014,.025,0,h-.19,-.386,white);box(root,"back",w,h-.80,.045,0,(h+.44)/2,.36,white,true);
+ // Leave an actual opening through the upper base; the old solid pink top hid the shaft.
+ if(cfg.type==="key"){
+  const bottom=.44,top=.64,hh=top-bottom,y=(top+bottom)/2;
+  box(root,"base lower",w,bottom,d,0,bottom/2,0,accent,true);
+  const panel=(name,x0,x1,z0,z1)=>box(root,name,x1-x0,hh,z1-z0,(x0+x1)/2,y,(z0+z1)/2,accent,true);
+  panel("base shaft left",-w/2,chuteLeft,-d/2,d/2);
+  panel("base shaft right",chuteRight,w/2,-d/2,d/2);
+  panel("base shaft front",chuteLeft,chuteRight,-d/2,chuteFront);
+  panel("base shaft rear",chuteLeft,chuteRight,chuteBack,d/2);
+ }else box(root,"base",w,.64,d,0,.32,0,accent,true);box(root,"front service panel",w-.06,.53,.016,0,.345,-.389,accent);for(const x of [-w/2+.032,w/2-.032])box(root,"panel edge",.009,.51,.009,x,.345,-.401,metal);box(root,"kick",w-.05,.075,d+.01,0,.065,0,dark);box(root,"top",w,.20,d,0,h-.1,0,accent,true);box(root,"header lower trim",w-.02,.014,.025,0,h-.19,-.386,white);box(root,"back",w,h-.80,.045,0,(h+.44)/2,.36,white,true);
  const bottom=.69,top=h-.20;
  for(const x of [-w/2+.025,w/2-.025])for(const z of [-.355,.355])box(root,"frame",.05,top-bottom,.05,x,(top+bottom)/2,z,accent,true);
  for(const x of [-w/2+.03,w/2-.03]){box(root,"side glass",.012,top-bottom,.66,x,(top+bottom)/2,0,glass);box(root,"strip",.016,top-bottom,.014,x,(top+bottom)/2,-.322,led)}

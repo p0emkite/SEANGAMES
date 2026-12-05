@@ -35,3 +35,6 @@ export const cageMass=n=>.010+(n%5)*.0012; // 10–14.8 g, including eraser and 
 
 // Shared small aperture at the original key attachment joint (unscaled key-local units).
 export const keyHeadHole={x:-.019,z:0,radius:.0095};
+
+// Interior shaft opening, matching the existing physical wall coordinates.
+export const chuteFront=-.326,chuteBack=-.116;
