@@ -1,5 +1,5 @@
 import {TransformNode,MeshBuilder,Vector3,Quaternion,Mesh,StandardMaterial,Color3} from "@babylonjs/core";
-import {makePhysics,start,step,aim,chute,purchase} from "./key-physics.js";
+import {makePhysics,start,step,aim,chute,purchase,prepareCabinet} from "./key-physics.js";
 import {curve as fingerCurve} from "./claw-geometry.js";
 import {guards,tray,cageScale,eraserSpec} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
@@ -17,7 +17,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   o.rotationQuaternion=null;o.rotation.z=-Math.atan2(d.x,d.y);o.rotation.x=Math.atan2(d.z,Math.hypot(d.x,d.y));return o;
  }
  function build(cab,index){
-  const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1));
+  const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1));prepareCabinet(s);
   const root=group("key gameplay",cab.root),cages=new Map(),keys=new Map();
   for(const [i,a] of tray.entries())box(root,"tray "+i,...a,i===3?black:white);
   const acrylic=f.material("chute acrylic glass","#e3f9ff",.24),rim=f.material("acrylic edge","#b1e3e9",.66);
