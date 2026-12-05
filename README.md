@@ -141,3 +141,5 @@ Final combined validation: 41 prior physics/interaction tests and 5 new operator
 
 ## v0.7.3
 Real opening through pink cabinet base, dark shaft lining and recessed floor. Drop-zone relaxation runs concurrently with normal transfer; slight gradual opening, reduced constraint force, no stop. Secure aperture engagement (depth, rail support, unique fingers and sustained lift stability) bypasses zone relaxation, including single-finger catches. Mixed catches relax only weakly retained fingers. Thresholds are gameplay calibration, not measured claw geometry. Existing guarantee turns still override zones.
+
+Validation: five prior simplified operator/cabinet tests plus four new zone-relaxation tests passed in isolated Cannon-es runtime. Mixed retention uses synthetic protected contact state; full browser rendering and real-world grip thresholds are not verified. No complete test suite or production build was run in this session.
