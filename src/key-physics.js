@@ -68,8 +68,9 @@ function unhook(s){
  for(const {anchor,constraint} of s.anchors){s.world.removeConstraint(constraint);s.world.removeBody(anchor)}
  s.anchors=[];s.hook=null;
 }
-function closeFingers(s,desired){
- const candidates=[];
+function closeFingers(s,desired,refresh=true){
+ const candidates=refresh?[]:s.fingerContacts;
+ if(refresh){
  for(let i=0;i<3;i++){
   let first=null;
   for(const c of s.cages){
@@ -82,6 +83,7 @@ function closeFingers(s,desired){
   if(first)candidates.push(first);
  }
  s.fingerContacts=candidates;
+ }
  for(const hit of candidates){
   const b=hit.c.body,a=hit.i*Math.PI*2/3,point=b.pointToWorldFrame(hit.p);
   const pressure=Math.min(.045,Math.max(0,hit.angle-desired)*.16);
@@ -129,7 +131,7 @@ function substep(s,dt){
 if(s.phase==="idle"&&s.settled)return;
  s.time+=dt;const t=d=>Math.min(1,s.time/d);
  if(s.phase==="descend"){s.y=mix(home.y,s.grabY,smooth(t(.85)));s.grip=0;if(t(.85)===1)next(s,"grip")}
- else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
+ else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip,Math.floor(s.time*120+.1)%4===0||t(.78)===1);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
  else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45)));if(t(1.45)===1)next(s,"transfer")}
  else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z,smooth(t(1.10)));if(t(1.10)===1)next(s,"release")}
  else if(s.phase==="release"){if(s.time<.16){s.grip=1}else{if(s.hook)unhook(s);s.grip=1-Math.min(1,(s.time-.16)/.30);s.angles.fill(openAngle+(closedAngle-openAngle)*s.grip)}if(t(1.20)===1)next(s,"return")}

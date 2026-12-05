@@ -32,7 +32,7 @@ export function installWallSign(scene,parent){
     for(let i=0;i<ids.length;i+=3)data.i.push(base+ids[i],base+ids[i+1],base+ids[i+2]);
     if(!extrude)continue;
     for(const ring of rings){
-     const n=ring.length,base=edge.p.length/3,sign=ringArea(ring)>0?1:-1;
+     const n=ring.length,base=edge.p.length/3,sign=ringArea(rings[0])>0?1:-1;
      const normals=ring.map((p,i)=>{const prev=ring[(i+n-1)%n],next=ring[(i+1)%n],a=[p[0]-prev[0],p[1]-prev[1]],b=[next[0]-p[0],next[1]-p[1]],la=Math.hypot(...a)||1,lb=Math.hypot(...b)||1,x=sign*(a[1]/la+b[1]/lb),y=sign*(a[0]/la+b[0]/lb),l=Math.hypot(x,y)||1;return [x/l,y/l]});
      for(let i=0;i<n;i++){const p=ring[i],normal=normals[i];edge.p.push(...point(...p,front),...point(...p,back));edge.n.push(...normal,0,...normal,0)}
      for(let i=0;i<n;i++){const a=base+2*i,b=base+2*((i+1)%n);edge.i.push(a,b,a+1,b,b+1,a+1)}
