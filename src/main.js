@@ -81,7 +81,7 @@ async function init(){
  function syncUI(){
   updater.setSafe(!selected&&!operatorOpen);
   document.body.classList.toggle("fps-locked",locked());
-  $("inspect").hidden=!near||!!selected||(!coarse&&!locked());
+  $("inspect").hidden=operatorOpen||!near||!!selected||(!coarse&&!locked());
   $("exit").hidden=!selected;$("top-view").hidden=!orbit;
  }
  function requestLock(){if(coarse||selected||operatorOpen||locked())return;try{const p=canvas.requestPointerLock();if(p&&typeof p.catch==="function")p.catch(()=>{lockFailed=true})}catch(e){lockFailed=true}}
