@@ -1,4 +1,4 @@
-import {MeshBuilder,Vector3,Color3,DynamicTexture,StandardMaterial,HemisphericLight,DirectionalLight,SpotLight,ShadowGenerator,TransformNode,MirrorTexture,Plane} from "@babylonjs/core";
+import {MeshBuilder,Vector3,Color3,DynamicTexture,StandardMaterial,HemisphericLight,DirectionalLight,SpotLight,ShadowGenerator,TransformNode} from "@babylonjs/core";
 import {makeSilk,makeMarble} from "./surfaces.js";
 
 export function createRoom(scene,f){
@@ -18,7 +18,7 @@ export function createRoom(scene,f){
  const tex=makeMarble(scene);
  const floor=MeshBuilder.CreateGround("marble floor",{width:10,height:14},scene);
  const fm=new StandardMaterial("polished white marble",scene);fm.diffuseTexture=tex;fm.diffuseColor=new Color3(.96,.96,.96);fm.specularColor=new Color3(.20,.20,.20);fm.specularPower=100;fm.ambientColor=new Color3(.18,.18,.18);floor.material=fm;floor.receiveShadows=true;floor.checkCollisions=true;
- const mirror=new MirrorTexture("subtle marble reflection",1024,scene,true);mirror.mirrorPlane=new Plane(0,-1,0,0);mirror.level=.10;mirror.blurKernel=24;mirror.refreshRate=2;mirror.renderList=[];fm.reflectionTexture=mirror;
+ // PBR floor uses the local HDR environment for softly blurred reflections.
  // Bright near-white silk with independent fine relief and a restrained ambient lift.
  const silk=makeSilk(scene);wall.diffuseColor=new Color3(.97,.97,.97);wall.diffuseTexture=silk.color;wall.bumpTexture=silk.normal;
  wall.emissiveTexture=silk.color;wall.emissiveColor=new Color3(.28,.28,.28);wall.ambientColor=new Color3(.24,.24,.24);wall.specularPower=48;
@@ -88,12 +88,11 @@ export function createRoom(scene,f){
  }
  function addShadows(){
   for(const m of scene.meshes){
-   if(m===floor||!m.material||m.material.alpha<.99||m.getTotalVertices()===0)continue;
+   if(m===floor||m.visibility===0||!m.material||m.material.alpha<.99||m.getTotalVertices()===0)continue;
    if(m.isDescendantOf(root)){
-    if(["black lighting track","spot housing","spot lens","round HVAC duct","steel cross beam","exposed concrete ceiling","rear silk wall","side silk wall","automatic door motor header","door vertical aluminum"].includes(m.name))mirror.renderList.push(m);
     continue;
    }
-   if(["base","kick","top","back","frame","compartment","counter","display back","control deck","prize package"].includes(m.name)){shadow.addShadowCaster(m,false);mirror.renderList.push(m);m.receiveShadows=true;}
+   if(m.metadata?.cabinetGLB||["base","kick","top","back","frame","compartment","counter","display back","control deck","prize package"].includes(m.name)){shadow.addShadowCaster(m,false);m.receiveShadows=true;}
   }
   shadow.getShadowMap().refreshRate=0; // Static fixtures; re-enable when moving claw physics is added.
  }

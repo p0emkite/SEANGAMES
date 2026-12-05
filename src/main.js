@@ -3,11 +3,13 @@ import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,HavokPlugin} from "@b
 import HavokPhysics from "@babylonjs/havok";
 import {createFactory} from "./machines.js";
 import {createRoom} from "./room.js";
+import {setupGraphics,upgradeMaterials,installCabinetModels} from "./graphics.js";
 const $=id=>document.getElementById(id);
 async function init(){
  const canvas=$("world"),engine=new Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true});
  engine.setHardwareScalingLevel(1);
  const scene=new Scene(engine);scene.clearColor=new Color4(.16,.17,.19,1);scene.ambientColor=new Color3(.39,.39,.39);scene.collisionsEnabled=true;
+ setupGraphics(scene);
  const f=createFactory(scene),room=createRoom(scene,f);
  const camera=new UniversalCamera("player",new Vector3(0,1.62,-5.5),scene);camera.setTarget(new Vector3(0,1.62,3));camera.minZ=.05;camera.maxZ=45;camera.fov=1.04;camera.speed=.24;camera.inertia=0;camera.angularSensibility=3200;camera.checkCollisions=true;camera.ellipsoid=new Vector3(.24,.72,.24);camera.keysUp=[87,38];camera.keysDown=[83,40];camera.keysLeft=[65,37];camera.keysRight=[68,39];camera.inputs.clear();scene.activeCamera=camera;
  const specs=[
@@ -21,6 +23,8 @@ async function init(){
  {name:"일반뽑기 03",sign:"PLUSH",type:"normal",x:4.2,z:-1.2,rot:Math.PI/2,color:"#d4b8e8"},
  {name:"일반뽑기 04",sign:"PLUSH",type:"normal",x:4.2,z:-.1,rot:Math.PI/2,color:"#a8cae6"}
  ];const machines=specs.map(f.machine);f.lockers(-1.45,5.7);machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
+ upgradeMaterials(scene);
+ await installCabinetModels(scene,machines);
  room.addShadows();
  let selected=null,near=null,saved=null,drag=null,lockFailed=false;
  const held=new Set(),keys=new Set(),coarse=matchMedia("(pointer:coarse)").matches;

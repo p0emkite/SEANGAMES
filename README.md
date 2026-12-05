@@ -1,6 +1,6 @@
-# SEANGAMES · Arcade v0.3.1
+# SEANGAMES · Arcade v0.4.0
 
-3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Machines are procedural placeholders; no actual prize draws, accounts or payments yet.
+3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; no actual prize draws, accounts or payments yet.
 
 ## Local
 
@@ -19,7 +19,11 @@ WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift 
 - src/main.js: navigation, interaction, render loop
 - src/room.js: fixed-size room, marble atlas and reflection, silk walls, exposed ceiling, proximity sliding doors and shadow setup
 - src/surfaces.js: procedural marble mineral fields, silk albedo and micro-normal maps
+- src/graphics.js: PBR materials, local HDR IBL, GLB cabinet loading with procedural fallback
+- public/models/key-cabinet.glb: original cabinet asset (meters, front -Z)
+- public/environments/arcade.hdr: original synthetic studio/arcade lighting
+- tools/generate-assets.mjs: reproducible binary asset generator (npm run assets:generate)
 - src/machines.js: replaceable machine factories
 - src/style.css: overlays and mobile controls
 
-Space dimensions 10 x 14 m; ceiling 3 m. Exterior landing is decorative, with a map boundary. Refined procedural cabinets, no final GLB assets. Static cabinet shadows are cached until physical gameplay is introduced. Supabase is intentionally deferred. Browser build/render testing is required before release.
+Space dimensions 10 x 14 m; ceiling 3 m. Exterior landing is decorative, with a map boundary. First original GLB cabinet asset, not a scanned or hand-sculpted production model. Numbered cages, collision and gameplay modules are separate. Static cabinet shadows are cached until physical gameplay is introduced. Supabase is intentionally deferred. Browser build/render testing is required before release.
