@@ -9,9 +9,10 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),mix=(a,b,t)=>a+(b-a)*t;
 const vec=(x=0,y=0,z=0)=>new Vec3(x,y,z);
 const bars=cageBars().map(a=>a.map(v=>v*cageScale));
 // Separate narrowphase layers: proxy vs deck/other cages, individual bars vs fingers.
-const BULK=1,FINGER=2,LATTICE=4;
+const BULK=1,FINGER=2,LATTICE=4,KEY=8,DETAIL=16,DECK=32;
+const keyCenter=vec(.078*cageScale,-.017*cageScale,0),keyPivot=vec(.059*cageScale,-.013*cageScale,0);
 function shapeFilter(shape,group,mask){shape.collisionFilterGroup=group;shape.collisionFilterMask=mask;return shape}
-function railShape(w,h,d){return shapeFilter(new Box(vec(w/2,h/2,d/2)),LATTICE,FINGER)}
+function railShape(w,h,d){return shapeFilter(new Box(vec(w/2,h/2,d/2)),LATTICE,FINGER|KEY|DETAIL)}
 
 export const packages=[{count:1,price:1000},{count:3,price:3000},{count:6,price:5000},{count:12,price:10000}];
 export function purchase(s,count){if(!packages.some(p=>p.count===count))return false;s.credits+=count;return true}
@@ -21,21 +22,21 @@ export function makePhysics(numbers){
  world.addContactMaterial(new ContactMaterial(plastic,plastic,{friction:.35,restitution:0,contactEquationStiffness:3e5,contactEquationRelaxation:6}));
  world.addContactMaterial(new ContactMaterial(plastic,deck,{friction:.48,restitution:0,contactEquationStiffness:3e5,contactEquationRelaxation:6}));
  world.addContactMaterial(new ContactMaterial(plastic,steel,{friction:.42,restitution:0,contactEquationStiffness:2e5,contactEquationRelaxation:7}));
- function solid([w,h,d,x,y,z]){const b=new Body({mass:0,material:deck,collisionFilterGroup:BULK,collisionFilterMask:BULK|FINGER,shape:shapeFilter(new Box(vec(w/2,h/2,d/2)),BULK,BULK|FINGER),position:vec(x,y,z)});world.addBody(b)}
+ function solid([w,h,d,x,y,z]){const b=new Body({mass:0,material:deck,collisionFilterGroup:DECK,collisionFilterMask:BULK|FINGER|KEY|DETAIL,shape:shapeFilter(new Box(vec(w/2,h/2,d/2)),DECK,BULK|FINGER|KEY|DETAIL),position:vec(x,y,z)});world.addBody(b)}
  for(const a of [...tray,...guards,[.025,.85,.68,-.423,1.10,0],[.025,.85,.68,.423,1.10,0],[.84,.85,.025,0,1.10,.335],[.84,.85,.025,0,1.10,-.345],[.20,.27,.015,chute.x,.575,-.333],[.20,.27,.015,chute.x,.575,-.110],[.015,.27,.23,-.377,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
  const cages=numbers.map((number,i)=>{
   const row=Math.floor(i/5)%4,col=i%5,stack=i>=20;
   // Keep the initial row clear of the chute guard; overlapping the guard prevents stable sleep.
   const x=(col-2)*.137+(stack?.008:0),z=-.028+row*.09+(stack?.006:0);
-  const b=new Body({mass:cageMass(number),material:plastic,collisionFilterGroup:BULK|LATTICE,collisionFilterMask:BULK|FINGER,position:vec(x,.755+(stack?.077:0),z),linearDamping:.24,angularDamping:.65,allowSleep:true,sleepSpeedLimit:.09,sleepTimeLimit:.55});
+  const b=new Body({mass:cageMass(number),material:plastic,collisionFilterGroup:BULK|LATTICE,collisionFilterMask:BULK|FINGER|KEY|DETAIL|DECK,position:vec(x,.755+(stack?.077:0),z),linearDamping:.24,angularDamping:.65,allowSleep:true,sleepSpeedLimit:.09,sleepTimeLimit:.55});
   b.quaternion.setFromEuler(stack?.13:0,(i%5-2)*.14,stack?.16:0);
   // Each plastic bar is an actual collider; the eraser and attached metal key have separate shapes.
-  b.addShape(shapeFilter(new Box(vec(.0315,.0315,.0315)),BULK,BULK));
+  b.addShape(shapeFilter(new Box(vec(.0315,.0315,.0315)),BULK,BULK|DECK));
   for(const [w,h,d,x,y,z] of bars)b.addShape(railShape(w,h,d),vec(x,y,z));
   for(const [w,h,d,x,y,z] of keySpecs)b.addShape(shapeFilter(new Box(vec(w*cageScale/2,h*cageScale/2,d*cageScale/2)),LATTICE,FINGER),vec(x*cageScale,y*cageScale,z*cageScale));
   const [ew,eh,ed,ex,ey,ez]=eraserSpec.map(v=>v*cageScale);
   b.addShape(railShape(ew,eh,ed),vec(ex,ey,ez));
-  world.addBody(b);return {number,body:b,active:true,lastSafe:b.position.clone(),lastRotation:b.quaternion.clone(),quiet:0,restPosition:b.position.clone(),restRotation:b.quaternion.clone(),frozen:false,restMass:b.mass,supports:[]};
+  world.addBody(b);return {number,body:b,active:true,lastSafe:b.position.clone(),lastRotation:b.quaternion.clone(),quiet:0,restPosition:b.position.clone(),restRotation:b.quaternion.clone(),frozen:false,restMass:b.mass,supports:[],key:null,keyJoint:null,detail:false};
  });
  const fingers=Array.from({length:3},(_,i)=>Array.from({length:curve.length-2},(_,j)=>{const b=new Body({mass:0,type:Body.KINEMATIC,material:steel,shape:shapeFilter(new Sphere(.0036),FINGER,BULK|LATTICE),collisionFilterGroup:FINGER,collisionFilterMask:BULK|LATTICE});world.addBody(b);return b}));
  const s={world,cages,fingers,phase:"idle",time:0,x:home.x,y:home.y,z:home.z,grip:0,credits:0,won:[],notice:"",hook:null,attempts:0,accumulator:0,gripTried:false,angles:[openAngle,openAngle,openAngle],contacts:[],settled:false,quietTime:0,anchors:[],stats:{hooks:0,peakLift:0,slips:0,graspCounts:[0,0,0,0]},fingerContacts:[],entries:new Map(),previousTips:[],releaseAngles:null,statsExtra:{hole:0,key:0,friction:0,recoveries:0}};
@@ -63,13 +64,22 @@ export function start(s){
  s.grabY=clamp(top+0.05,.78,1.15);s.entries.clear();s.previousTips=[];s.releaseAngles=null;s.quietTime=0;s.settled=false;s.fingerContacts=[];
  for(const c of s.cages)if(c.active&&Math.hypot(c.body.position.x-s.x,c.body.position.z-s.z)<.16)thaw(c);return true;
 }
-function thaw(c){if(c.frozen){c.body.type=Body.DYNAMIC;c.body.mass=c.restMass;c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;c.frozen=false}c.quiet=0;c.body.wakeUp()}
-function freeze(c,supports=[]){c.supports=supports;if(c.frozen)return;c.body.velocity.setZero();c.body.angularVelocity.setZero();c.body.type=Body.STATIC;c.body.mass=0;c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;c.body.sleep();c.frozen=true}
+function thaw(c){if(c.frozen){c.body.type=Body.DYNAMIC;c.body.mass=c.restMass*(c.key?.massShare?1-c.key.massShare:1);c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;if(c.key){c.key.type=Body.DYNAMIC;c.key.mass=c.restMass*c.key.massShare;c.key.updateMassProperties();c.key.aabbNeedsUpdate=true}c.frozen=false}c.quiet=0;c.body.wakeUp();c.key?.wakeUp()}
+function freeze(c,supports=[]){c.supports=supports;if(c.frozen)return;c.body.velocity.setZero();c.body.angularVelocity.setZero();c.body.type=Body.STATIC;c.body.mass=0;c.body.updateMassProperties();c.body.aabbNeedsUpdate=true;c.body.sleep();if(c.key){c.key.velocity.setZero();c.key.angularVelocity.setZero();c.key.type=Body.STATIC;c.key.mass=0;c.key.updateMassProperties();c.key.sleep()}c.frozen=true}
+function activateKey(s,c){
+ if(c.key)return;
+ const b=c.body,m=c.restMass*.28;b.mass=c.restMass-m;b.updateMassProperties();
+ const key=new Body({mass:m,material:b.material,position:b.pointToWorldFrame(keyCenter),quaternion:b.quaternion.clone(),velocity:b.velocity.clone(),angularVelocity:b.angularVelocity.clone(),collisionFilterGroup:KEY,collisionFilterMask:LATTICE|DETAIL|DECK|KEY,linearDamping:.35,angularDamping:.65,allowSleep:true,sleepSpeedLimit:.12,sleepTimeLimit:.50});key.massShare=.28;
+ for(let i=0;i<8;i++){const a=i*Math.PI/4;key.addShape(shapeFilter(new Sphere(.004*cageScale),KEY,LATTICE|DETAIL|DECK|KEY),vec(Math.cos(a)*.0115*cageScale,0,Math.sin(a)*.0115*cageScale))}
+ key.addShape(shapeFilter(new Box(vec(.030*cageScale,.003*cageScale,.008*cageScale)),KEY,LATTICE|DETAIL|DECK|KEY),vec(.033*cageScale,0,0));
+ s.world.addBody(key);const joint=new PointToPointConstraint(b,keyPivot,key,keyPivot.vsub(keyCenter),.85);joint.collideConnected=false;for(const eq of joint.equations)eq.setSpookParams(9000,9,1/120);s.world.addConstraint(joint);c.key=key;c.keyJoint=joint;
+}
+function detailCollision(c,enabled){if(c.detail===enabled)return;c.detail=enabled;const b=c.body;b.collisionFilterGroup=BULK|LATTICE|(enabled?DETAIL:0);b.collisionFilterMask=BULK|FINGER|KEY|DETAIL|DECK|LATTICE;b.shapes[0].collisionFilterMask=enabled?DECK:BULK|DECK;for(let i=1;i<=24;i++){b.shapes[i].collisionFilterGroup=enabled?DETAIL:LATTICE;b.shapes[i].collisionFilterMask=FINGER|KEY|DETAIL|(enabled?LATTICE:0)}b.aabbNeedsUpdate=true;}
 function next(s,p){s.phase=p;s.time=0}
 const probeRails=[...bars,eraserSpec.map(v=>v*cageScale)];
 function unhook(s){
  if(!s.hook)return;
- for(const h of s.hook.groups)h.c.body.collisionFilterMask=BULK|FINGER;
+ for(const h of s.hook.groups)h.c.body.collisionFilterMask=BULK|FINGER|KEY|DETAIL|DECK|LATTICE;
  for(const {anchor,constraint} of s.anchors){s.world.removeConstraint(constraint);s.world.removeBody(anchor)}
  s.anchors=[];s.hook=null;
 }
@@ -117,7 +127,9 @@ function closeFingers(s,desired,refresh=true){
     const [local,world]=transforms(c.body);
     const entry=s.entries.get(c.number+":"+i);
     const hook=findInsertion(s,i,desired,bars,local,world,entry);
-    const key=keyOpeningHit(s,i,desired,local,world);
+    const kt=c.key?transforms(c.key):null;
+    const key=kt?keyOpeningHit(s,i,desired,v=>kt[0](v).map((q,k)=>q+arr(keyCenter)[k]),v=>kt[1](v.map((q,k)=>q-arr(keyCenter)[k]))):keyOpeningHit(s,i,desired,local,world);
+    if(key&&kt){key.p=key.p.map((q,k)=>q-arr(keyCenter)[k]);key.body=c.key;}
     const side=scanFinger(s,i,desired,probeRails,local,world);
     const hit=hook||key||(side?{...side,under:false,kind:"side"}:null);
     if(!hit)continue;
@@ -130,7 +142,7 @@ function closeFingers(s,desired,refresh=true){
   s.fingerContacts=candidates;
  }
  for(const hit of candidates){
-  const b=hit.c.body,a=hit.i*Math.PI*2/3,point=b.pointToWorldFrame(hit.p);
+  const b=hit.body||hit.c.body,a=hit.i*Math.PI*2/3,point=b.pointToWorldFrame(hit.p);
   const pressure=Math.min(.035,Math.max(0,hit.angle-desired)*.10);
   if(pressure>.004){thaw(hit.c);b.applyForce(vec(-Math.cos(a)*pressure,0,Math.sin(a)*pressure),point.vsub(b.position))}
  }
@@ -139,17 +151,17 @@ function attach(s,groups){
  const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9));
  s.hook={c:groups[0].hits[0].c,groups:[],budget:sum*factor};
  for(const {hits,quality} of groups){
-  const c=hits[0].c,body=c.body;thaw(c);
+  const c=hits[0].c,body=c.body;thaw(c);activateKey(s,c);
   const h={c,hits,budget:quality.force*factor,overload:0,startY:body.position.y};s.hook.groups.push(h);
-  body.collisionFilterMask=BULK;
+  body.collisionFilterMask=BULK|KEY|DETAIL|DECK|LATTICE;
   for(const hit of hits){
    s.statsExtra[hit.kind==="side"?"friction":hit.kind]++;
-   const tip=vec(...fingerPointAt(s,hit.i,hit.j)),point=body.pointToWorldFrame(hit.p);
+   if(hit.kind==="key"&&!hit.body){hit.p=hit.p.vsub(keyCenter);hit.body=c.key}const grabbed=hit.body||body,tip=vec(...fingerPointAt(s,hit.i,hit.j)),point=grabbed.pointToWorldFrame(hit.p);
    const anchor=new Body({mass:0,type:Body.KINEMATIC,collisionFilterGroup:0,collisionFilterMask:0,position:point});
    s.world.addBody(anchor);
-   const limit=h.budget/hits.length,constraint=new PointToPointConstraint(body,hit.p,anchor,vec(),limit);constraint.collideConnected=false;
+   const limit=h.budget/hits.length,constraint=new PointToPointConstraint(grabbed,hit.p,anchor,vec(),limit);constraint.collideConnected=false;
    for(const eq of constraint.equations)eq.setSpookParams(6500,9,1/120);
-   s.world.addConstraint(constraint);s.anchors.push({anchor,constraint,hit,h,limit,offset:point.vsub(tip)});
+   s.world.addConstraint(constraint);s.anchors.push({anchor,constraint,hit,h,limit,grabbed,offset:point.vsub(tip)});
   }
   body.wakeUp();s.stats.hooks++;s.stats.graspCounts[hits.length]++;
  }
@@ -163,7 +175,7 @@ export function finishGrip(s){
  if(valid.length)attach(s,valid);
 }
 function releaseGroup(s,h){
- h.c.body.collisionFilterMask=BULK|FINGER;
+ h.c.body.collisionFilterMask=BULK|FINGER|KEY|DETAIL|DECK|LATTICE;
  for(const item of s.anchors.filter(x=>x.h===h)){s.world.removeConstraint(item.constraint);s.world.removeBody(item.anchor)}
  s.anchors=s.anchors.filter(x=>x.h!==h);s.hook.groups=s.hook.groups.filter(x=>x!==h);
  if(!s.hook.groups.length)s.hook=null;else s.hook.c=s.hook.groups[0].c;
@@ -173,13 +185,13 @@ function updateGrip(s,dt){
  if(!s.hook)return;
  for(const h of [...s.hook.groups]){
   let maxError=0;
-  for(const {anchor,hit,offset} of s.anchors.filter(a=>a.h===h)){
+  for(const {anchor,hit,offset,grabbed} of s.anchors.filter(a=>a.h===h)){
    const target=vec(...fingerPointAt(s,hit.i,hit.j)).vadd(offset);target.vsub(anchor.position,anchor.velocity);anchor.velocity.scale(1/dt,anchor.velocity);if(anchor.velocity.length()>1.5)anchor.velocity.scale(1.5/anchor.velocity.length(),anchor.velocity);
-   maxError=Math.max(maxError,h.c.body.pointToWorldFrame(hit.p).distanceTo(target));
+   maxError=Math.max(maxError,grabbed.pointToWorldFrame(hit.p).distanceTo(target));
   }
   h.overload=maxError>.018?h.overload+dt:Math.max(0,h.overload-dt*2);
   if(h.overload>.25||maxError>.055){releaseGroup(s,h);s.stats.slips++;s.notice="망이 미끄러졌어요.";continue}
-  s.stats.peakLift=Math.max(s.stats.peakLift,h.c.body.position.y-h.startY);h.c.body.wakeUp();
+  s.stats.peakLift=Math.max(s.stats.peakLift,h.c.body.position.y-h.startY);h.c.body.wakeUp();h.c.key?.wakeUp();
  }
 }
 const smooth=t=>t*t*(3-2*t);
@@ -192,29 +204,31 @@ if(s.phase==="idle"&&s.settled)return;
  else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z,smooth(t(1.10)));if(t(1.10)===1)next(s,"release")}
  else if(s.phase==="release"){if(!s.releaseAngles)s.releaseAngles=s.angles.slice();const r=clamp((s.time-.15)/.32,0,1);if(s.hook){for(const item of s.anchors)for(const eq of item.constraint.equations){const limit=item.limit*(1-r);eq.maxForce=limit;eq.minForce=-limit}if(r>.45)unhook(s)}s.grip=1-r;s.angles=s.releaseAngles.map(a=>mix(a,openAngle,smooth(r)));if(t(1.20)===1)next(s,"return")}
  else if(s.phase==="return"){s.x=mix(chute.x,home.x,t(.75));s.z=mix(chute.z,home.z,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
+ // Only use detailed cage rails around an actually lifted cage; resting piles retain stable bulk contact.
+ for(const c of s.cages)if(c.active){const held=s.hook?.groups.some(h=>h.c===c);const near=s.cages.some(n=>n!==c&&n.active&&c.body.position.distanceTo(n.body.position)<.10);if(held&&near&&c.body.position.y>.82)detailCollision(c,true);else if(c.detail&&!near)detailCollision(c,false);}
  moveFingers(s,dt);updateGrip(s,dt);s.world.step(dt);
- const supported=new Set(),supports=new Map();const byBody=new Map(s.cages.filter(c=>c.active).map(c=>[c.body,c]));for(const eq of s.world.contacts){if(eq.ni.y<-.5){supported.add(eq.bi);const a=supports.get(eq.bi)||[];a.push(eq.bj);supports.set(eq.bi,a)}if(eq.ni.y>.5){supported.add(eq.bj);const a=supports.get(eq.bj)||[];a.push(eq.bi);supports.set(eq.bj,a)}const a=byBody.get(eq.bi),b=byBody.get(eq.bj);if(a?.frozen&&b&&!b.frozen&&b.body.velocity.length()>.12)thaw(a);if(b?.frozen&&a&&!a.frozen&&a.body.velocity.length()>.12)thaw(b)}
+ const supported=new Set(),supports=new Map();const byBody=new Map(s.cages.filter(c=>c.active).flatMap(c=>c.key?[[c.body,c],[c.key,c]]:[[c.body,c]]));for(const eq of s.world.contacts){if(eq.ni.y<-.5){supported.add(eq.bi);const a=supports.get(eq.bi)||[];a.push(eq.bj);supports.set(eq.bi,a)}if(eq.ni.y>.5){supported.add(eq.bj);const a=supports.get(eq.bj)||[];a.push(eq.bi);supports.set(eq.bj,a)}const a=byBody.get(eq.bi),b=byBody.get(eq.bj);if(a?.frozen&&b&&!b.frozen&&b.body.velocity.length()>.12)thaw(a);if(b?.frozen&&a&&!a.frozen&&a.body.velocity.length()>.12)thaw(b)}
  // Remove numerical energy spikes from compound contacts, not ordinary gravity-driven motion.
  for(const c of s.cages){if(!c.active)continue;const b=c.body,v=b.velocity,w=b.angularVelocity;if(v.length()>4)v.scale(4/v.length(),v);if(w.length()>20)w.scale(20/w.length(),w)}
  for(const c of s.cages){if(!c.active)continue;const p=c.body.position;
   // A win requires passage below the deck, into the physically enclosed shaft.
   const body=c.body;
   if(p.y<.59&&p.y>.425&&p.x>-.369&&p.x<-.185&&p.z>-.326&&p.z<-.116){
-   releaseCage(s,c);c.active=false;s.world.removeBody(body);s.won.push(c.number);s.notice=String(c.number).padStart(2,"0")+"번 열쇠 획득!";
+   releaseCage(s,c);c.active=false;if(c.key){s.world.removeConstraint(c.keyJoint);s.world.removeBody(c.key)}s.world.removeBody(body);s.won.push(c.number);s.notice=String(c.number).padStart(2,"0")+"번 열쇠 획득!";
   }else if(p.y<.36||Math.abs(p.x)>.48||Math.abs(p.z)>.40||!Number.isFinite(p.x+p.y+p.z)){
    // Exceptional numerical escape: restore the last valid supported pose, not a new airborne spawn.
-   s.statsExtra.recoveries++;releaseCage(s,c);body.position.copy(c.lastSafe);body.quaternion.copy(c.lastRotation);body.velocity.setZero();body.angularVelocity.setZero();body.aabbNeedsUpdate=true;body.wakeUp();
+   s.statsExtra.recoveries++;releaseCage(s,c);thaw(c);detailCollision(c,false);body.position.copy(c.lastSafe);body.quaternion.copy(c.lastRotation);if(c.key){c.key.position.copy(body.pointToWorldFrame(keyCenter));c.key.quaternion.copy(body.quaternion);c.key.velocity.setZero();c.key.angularVelocity.setZero();c.key.aabbNeedsUpdate=true}body.velocity.setZero();body.angularVelocity.setZero();body.aabbNeedsUpdate=true;body.wakeUp();
   }else{
    if(c.frozen){if(c.supports.some(b=>{const other=byBody.get(b);return other?!other.frozen&&other.body.sleepState!==Body.SLEEPING:!s.world.bodies.includes(b)}))thaw(c);else continue;}
    const speed=body.velocity.length(),spin=body.angularVelocity.length();
    const stable=body.position.distanceTo(c.restPosition)<.004&&Math.abs(body.quaternion.x*c.restRotation.x+body.quaternion.y*c.restRotation.y+body.quaternion.z*c.restRotation.z+body.quaternion.w*c.restRotation.w)>.9985;
-   if(!s.hook?.groups.some(h=>h.c===c)&&supported.has(body)&&stable&&speed<.22&&spin<1.0){
+   if(!s.hook?.groups.some(h=>h.c===c)&&supported.has(body)&&stable&&speed<.22&&spin<1.0&&(!c.key||c.key.velocity.length()<.20&&c.key.angularVelocity.length()<1.5)){
     c.quiet+=dt;
     if(c.quiet>.40){c.lastSafe.copy(p);c.lastRotation.copy(body.quaternion);if(s.phase==="idle")freeze(c,supports.get(body)||[]);else body.sleep()}
    }else if(body.sleepState!==Body.SLEEPING){c.quiet=0;c.restPosition.copy(p);c.restRotation.copy(body.quaternion)}
   }
  }
- if(s.phase==="idle")s.settled=s.cages.every(c=>!c.active||c.frozen||c.body.sleepState===Body.SLEEPING);
+ if(s.phase==="idle")s.settled=s.cages.every(c=>!c.active||c.frozen||c.body.sleepState===Body.SLEEPING&&(!c.key||c.key.sleepState===Body.SLEEPING));
  else s.settled=false;
 }
 

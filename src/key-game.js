@@ -18,7 +18,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
  }
  function build(cab,index){
   const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1));
-  const root=group("key gameplay",cab.root),cages=new Map();
+  const root=group("key gameplay",cab.root),cages=new Map(),keys=new Map();
   for(const [i,a] of tray.entries())box(root,"tray "+i,...a,i===3?black:white);
   const acrylic=f.material("chute acrylic glass","#e3f9ff",.24),rim=f.material("acrylic edge","#b1e3e9",.66);
   for(const a of guards){box(root,"chute acrylic guard",...a,acrylic);const [w,h,d,x,y,z]=a;box(root,"polished acrylic rim",w+.002,.007,d+.002,x,y+h/2,z,rim)}
@@ -34,10 +34,11 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
    const tag=f.label(g,fmt(c.number),.061,.030,0,.059,0,c.number%2?"#f6cf45":"#f48bb5","#302d2b");tag.rotation.x=Math.PI/2;
    // Silver ring passes through an outside lattice rail; key protrudes outside the cage.
    const ring=MeshBuilder.CreateTorus("key attachment ring",{diameter:.025,thickness:.0038,tessellation:12},scene);ring.parent=g;ring.position.set(.059,-.013,0);ring.rotation.x=Math.PI/2;ring.material=gold;
-   const bow=MeshBuilder.CreateTorus("key bow",{diameter:.031,thickness:.008,tessellation:12},scene);bow.parent=g;bow.position.set(.078,-.017,0);bow.material=gold;
-   box(g,"key blade",.060,.006,.016,.111,-.017,0,gold);
-   for(const [x,z,h] of [[.119,.011,.012],[.130,.014,.017],[.139,.010,.009]])box(g,"key tooth",.007,.006,h,x,-.017,z,gold);
-   box(g,"key groove",.038,.002,.003,.111,-.0135,-.003,black);
+   const keyRoot=group("swinging key "+fmt(c.number),root);keyRoot.scaling.setAll(cageScale);keys.set(c.number,keyRoot);
+   const bow=MeshBuilder.CreateTorus("key bow",{diameter:.031,thickness:.008,tessellation:12},scene);bow.parent=keyRoot;bow.position.set(0,0,0);bow.material=gold;
+   box(keyRoot,"key blade",.060,.006,.016,.033,0,0,gold);
+   for(const [x,z,h] of [[.119,.011,.012],[.130,.014,.017],[.139,.010,.009]])box(keyRoot,"key tooth",.007,.006,h,x-.078,0,z,gold);
+   box(keyRoot,"key groove",.038,.002,.003,.033,.0035,-.003,black);
    cages.set(c.number,g);
   }
   for(const x of [-.38,.38])box(root,"gantry fixed rail",.015,.018,.59,x,1.60,0,metal);
@@ -66,7 +67,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   const marker=group("claw landing marker",root),mark=new StandardMaterial("landing indicator",scene);mark.disableLighting=true;mark.emissiveColor=new Color3(.1,1,.73);mark.alpha=.86;mark.backFaceCulling=false;
   const ring=MeshBuilder.CreateTorus("landing ring",{diameter:.105,thickness:.004,tessellation:32},scene);ring.parent=marker;ring.material=mark;ring.isPickable=false;
   for(const a of [[.026,.003,.003,-.035,0,0],[.026,.003,.003,.035,0,0],[.003,.003,.026,0,0,-.035],[.003,.003,.026,0,0,.035]])box(marker,"landing crosshair",...a,mark);
-  marker.setEnabled(false);return {cab,s,cages,bridge,carriage,wire,head,arms,marker};
+  marker.setEnabled(false);return {cab,s,cages,keys,bridge,carriage,wire,head,arms,marker};
  }
  machines.filter(m=>m.type==="key").forEach((cab,i)=>games.set(cab,build(cab,i)));
  function visual(g){
@@ -74,7 +75,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   g.head.position.set(s.x,s.y,s.z);g.wire.scaling.y=Math.max(.02,1.50-s.y);g.wire.position.y=(1.50+s.y)/2;
   let y=.72;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.055)y=Math.max(y,p.y+.036)}g.marker.position.set(s.x,y+.006,s.z);g.marker.setEnabled(g.cab===selected&&s.phase==="idle"&&s.credits>0);
   for(let i=0;i<g.arms.length;i++)g.arms[i].rotation.z=s.angles[i];
-  for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);if(!o.rotationQuaternion)o.rotationQuaternion=Quaternion.Identity();o.rotationQuaternion.set(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w)}
+  for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);if(!o.rotationQuaternion)o.rotationQuaternion=Quaternion.Identity();o.rotationQuaternion.set(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w);const k=g.keys.get(c.number);k.setEnabled(c.active);const q=c.key?.quaternion||c.body.quaternion;if(!k.rotationQuaternion)k.rotationQuaternion=Quaternion.Identity();k.rotationQuaternion.set(q.x,q.y,q.z,q.w);if(c.key)k.position.set(c.key.position.x,c.key.position.y,c.key.position.z);else{const local=new Vector3(.078*cageScale,-.017*cageScale,0),rotated=local.applyRotationQuaternion(o.rotationQuaternion);k.position.copyFrom(o.position.add(rotated))}}
  }
  let selected=null,lastNotice="",dirty=true;
  for(const g of games.values())visual(g);

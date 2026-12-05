@@ -98,3 +98,6 @@ Resting supports tracked; an upper cage wakes if its supporting cage moves or di
 
 ## v0.6.8
 Preserve v0.6.7 settling and aperture hooks. Distinct fingers can retain different cages concurrently under one actuator force budget, with independent overload and release. Full key articulation and exact lattice interlock remain separate work.
+
+## v0.6.9
+Keys on retained cages become separate ball-jointed rigid bodies with conserved mass and open bow contacts. Nearby lifted cages switch to detailed lattice contact; settled cage piles retain stable bulk proxy contact. Hybrid local detail model, not all-pair full lattice simulation. Unverified until dynamic regressions run.
