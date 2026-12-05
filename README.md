@@ -117,3 +117,5 @@ Contact-patch friction distributed across actual tray contact points with the to
 
 ## v0.6.12
 Rigid claw clevis and pivot, no intersecting fixed diagonal linkage; angles clamped to physical travel in shared geometry and renderer. Play camera locked to prior maximum wheel zoom, orbit and top view retained. Carpet016 (ambientCG CC0, https://ambientcg.com/view?id=Carpet016) only on the key prize deck, not the arcade marble or prize chute. Cached prepared color, normal and roughness maps from official 1K archive; procedural fabric fallback if unavailable. Estimated plastic/textile kinetic friction .68, near-rest .884, steel/textile .55, zero restitution, softer contact patch. These are calibration estimates, not measured Carpet016 coefficients. See https://www.mdpi.com/2073-4360/15/14/3006 on carpet pile deformation and energy losses.
+
+Validation: all 29 previous physics/geometry regressions passed in isolated Cannon-es runtime; rigid segment-length and former maximum zoom radius checked separately at 5 aspect ratios. Browser rendering and original texture fetch on Cloudflare are not yet verified.

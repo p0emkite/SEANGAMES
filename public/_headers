@@ -11,3 +11,6 @@
   Cache-Control: public, max-age=31536000, immutable
 /textures/polyhaven/hashed/*
   Cache-Control: public, max-age=31536000, immutable
+
+/textures/carpet016/manifest.json
+  Cache-Control: no-store, max-age=0
