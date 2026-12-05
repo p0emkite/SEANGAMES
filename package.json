@@ -1,18 +1,19 @@
 {
   "name": "seangames-arcade",
-  "version": "0.6.11",
+  "version": "0.6.12",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "npm run test && npm run assets:stage && vite build",
+    "build": "npm run test && npm run assets:stage && npm run assets:carpet && vite build",
     "preview": "vite preview",
     "deploy": "npm run build && wrangler deploy",
     "assets:generate": "node tools/generate-assets.mjs",
     "assets:polyhaven": "node tools/prepare-polyhaven.mjs",
     "test": "node --test tests/*.test.mjs",
     "test:grasp-dynamic": "node tools/test-centered-grasp.mjs",
-    "assets:stage": "node tools/stage-polyhaven.mjs"
+    "assets:stage": "node tools/stage-polyhaven.mjs",
+    "assets:carpet": "node tools/stage-carpet.mjs"
   },
   "dependencies": {
     "@babylonjs/core": "^8.0.0",

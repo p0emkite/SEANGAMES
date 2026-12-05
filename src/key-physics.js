@@ -1,6 +1,6 @@
 import {initialCabinetPose} from "./cabinet-pose.js";
 import {World,Body,Box,Sphere,Vec3,SAPBroadphase,Material,ContactMaterial,PointToPointConstraint} from "cannon-es";
-import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle} from "./claw-geometry.js";
+import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle,clampFingerAngle} from "./claw-geometry.js";
 import {apertureCrossing,findInsertion,keyOpeningHit,triangleQuality} from "./hook-model.js";
 import {scanFinger,graspBudget} from "./grasp-model.js";
 import {cabinetScale} from "./play-view.js";
@@ -19,12 +19,14 @@ export const packages=[{count:1,price:1000},{count:3,price:3000},{count:6,price:
 export function purchase(s,count){if(!packages.some(p=>p.count===count))return false;s.credits+=count;return true}
 export function makePhysics(numbers){
  const world=new World({gravity:vec(0,-9.81/cabinetScale,0),allowSleep:true});world.broadphase=new SAPBroadphase(world);world.solver.iterations=32;world.narrowphase.enableFrictionReduction=true;world.solver.tolerance=.0005;world.defaultContactMaterial.friction=.43;world.defaultContactMaterial.restitution=0;world.defaultContactMaterial.contactEquationStiffness=2e5;world.defaultContactMaterial.contactEquationRelaxation=8;world.defaultContactMaterial.frictionEquationStiffness=1e5;world.defaultContactMaterial.frictionEquationRelaxation=6;
- const plastic=new Material("plastic"),steel=new Material("steel"),deck=new Material("deck"),acrylic=new Material("acrylic");
+ const plastic=new Material("plastic"),steel=new Material("steel"),deck=new Material("deck"),acrylic=new Material("acrylic"),carpet=new Material("carpet");
  world.addContactMaterial(new ContactMaterial(plastic,plastic,{friction:.43,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
  world.addContactMaterial(new ContactMaterial(plastic,deck,{friction:.55,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
  world.addContactMaterial(new ContactMaterial(plastic,steel,{friction:.42,restitution:0,contactEquationStiffness:2e5,contactEquationRelaxation:7}));
  world.addContactMaterial(new ContactMaterial(plastic,acrylic,{friction:.34,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
  world.addContactMaterial(new ContactMaterial(steel,deck,{friction:.40,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
+ world.addContactMaterial(new ContactMaterial(plastic,carpet,{friction:.68,restitution:0,contactEquationStiffness:1.3e5,contactEquationRelaxation:10,frictionEquationStiffness:1e5,frictionEquationRelaxation:6}));
+ world.addContactMaterial(new ContactMaterial(steel,carpet,{friction:.55,restitution:0,contactEquationStiffness:1.3e5,contactEquationRelaxation:10}));
  // Separate breakaway and sliding friction using relative tangential speed. Smooth transition avoids stick-slip solver chatter.
  const originalFriction=world.narrowphase.createFrictionEquationsFromContact;
  world.narrowphase.createFrictionEquationsFromContact=function(contact,out){
@@ -32,7 +34,7 @@ export function makePhysics(numbers){
   const {bi,bj,ri,rj,ni}=contact,pa=bi.position.vadd(ri),pb=bj.position.vadd(rj),v=bi.getVelocityAtWorldPoint(pa,vec()).vsub(bj.getVelocityAtWorldPoint(pb,vec()));
   const tangent=v.vsub(ni.scale(v.dot(ni))),speed=tangent.length()*cabinetScale;
   const names=[bi.material?.name,bj.material?.name];
-  const ratio=names.includes("deck")?1.40:names.includes("acrylic")?1.20:1.24;
+  const ratio=names.includes("carpet")?1.30:names.includes("deck")?1.40:names.includes("acrylic")?1.20:1.24;
   const factor=1+(ratio-1)*Math.exp(-Math.pow(speed/.045,2));
   for(let i=before;i<out.length;i++){out[i].maxForce*=factor;out[i].minForce*=factor}
   return ok;
@@ -41,7 +43,7 @@ export function makePhysics(numbers){
  const originalAverage=world.narrowphase.createFrictionFromAverage;
  world.narrowphase.createFrictionFromAverage=function(n){
   const contacts=this.result.slice(-n),last=contacts.at(-1);
-  if(n<=1||!last||!([last.bi.material?.name,last.bj.material?.name].includes("deck")))return originalAverage.call(this,n);
+  if(n<=1||!last||!([last.bi.material?.name,last.bj.material?.name].some(n=>n==="deck"||n==="carpet")))return originalAverage.call(this,n);
   for(const c of contacts){
    const first=this.frictionResult.length;this.createFrictionEquationsFromContact(c,this.frictionResult);
    for(let i=first;i<this.frictionResult.length;i++){this.frictionResult[i].maxForce/=n;this.frictionResult[i].minForce/=n}
@@ -49,7 +51,8 @@ export function makePhysics(numbers){
  };
  function solid([w,h,d,x,y,z],mat=deck){const b=new Body({mass:0,material:mat,collisionFilterGroup:DECK,collisionFilterMask:BULK|FINGER|KEY|DETAIL,shape:shapeFilter(new Box(vec(w/2,h/2,d/2)),DECK,BULK|FINGER|KEY|DETAIL),position:vec(x,y,z)});world.addBody(b)}
  for(const a of guards)solid(a,acrylic);
- for(const a of [...tray,[.025,.85,.68,-.423,1.10,0],[.025,.85,.68,.423,1.10,0],[.84,.85,.025,0,1.10,.335],[.84,.85,.025,0,1.10,-.345],[.20,.27,.015,chute.x,.575,-.333],[.20,.27,.015,chute.x,.575,-.110],[.015,.27,.23,-.377,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
+ for(const [i,a] of tray.entries())solid(a,i===3?deck:carpet);
+ for(const a of [[.025,.85,.68,-.423,1.10,0],[.025,.85,.68,.423,1.10,0],[.84,.85,.025,0,1.10,.335],[.84,.85,.025,0,1.10,-.345],[.20,.27,.015,chute.x,.575,-.333],[.20,.27,.015,chute.x,.575,-.110],[.015,.27,.23,-.377,.575,-.221],[.015,.27,.23,-.177,.575,-.221]])solid(a);
  const cages=numbers.map((number,i)=>{
   const row=Math.floor(i/5)%4,col=i%5,stack=i>=20;
   // Keep the initial row clear of the chute guard; overlapping the guard prevents stable sleep.
@@ -178,7 +181,7 @@ function closeFingers(s,desired,refresh=true){
     const priority=hit.kind==="hole"?2:hit.kind==="key"?1:0;
     if(!first||priority>first.priority||(priority===first.priority&&(hit.angle>first.angle+.001||Math.abs(hit.angle-first.angle)<.001&&hit.score<first.score)))first={...hit,c,p:vec(...hit.p),priority};
    }
-   s.angles[i]=first?first.angle:desired;
+   s.angles[i]=clampFingerAngle(first?first.angle:desired);
    if(first)candidates.push(first);
   }
   s.fingerContacts=candidates;

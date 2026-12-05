@@ -5,7 +5,7 @@ import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@b
 import {createFactory} from "./machines.js";
 import {createKeyGame} from "./key-game.js";
 import {createJoystick} from "./joystick.js";
-import {screenToCabinet} from "./play-view.js";
+import {fixedPlayRadius,screenToCabinet} from "./play-view.js";
 import {applyMachineFinishes,refineGlass} from "./machine-surfaces.js";
 import {createPlayAudio} from "./play-audio.js";
 import {createRoom} from "./room.js";
@@ -95,11 +95,7 @@ async function init(){
   const top=Math.max(0,Math.min(1,(elevation-.65)/.45));
   for(const [mesh,material,visibility] of orbit.roof){mesh.visibility=visibility*(1-.95*top);if(mesh.material!==material)mesh.material=material}
  }
- function fitGame(){
-  const aspect=Math.max(.4,canvas.clientWidth/Math.max(1,canvas.clientHeight));
-  const halfH=.29,halfW=.23,vertical=Math.max(halfH,halfW/aspect);
-  return Math.max(.39,vertical/Math.tan(.90/2)*1.14);
- }
+ function fitGame(){return fixedPlayRadius(canvas.clientWidth/Math.max(1,canvas.clientHeight))}
  function startGame(){
   paying=false;$("payment-menu").hidden=true;$("credit-end").hidden=true;camera.layerMask=0x10000000;camera.checkCollisions=false;
   // A dedicated camera layer displays only the selected machine, not surrounding lockers or room.
@@ -181,7 +177,7 @@ async function init(){
   else if(!selected)rotate(dx*1.45,dy*1.45);
   drag.x=e.clientX;drag.y=e.clientY
  });
- canvas.addEventListener("wheel",e=>{if(!orbit)return;e.preventDefault();orbit.radius=Math.max(fitGame()*.78,Math.min(fitGame()*1.6,orbit.radius*Math.exp(e.deltaY*.001)));setOrbit()},{passive:false});
+ canvas.addEventListener("wheel",e=>{if(!orbit)return;e.preventDefault()},{passive:false});
  for(const evt of ["pointerup","pointercancel","lostpointercapture"])canvas.addEventListener(evt,e=>{joystick.end(e);if(drag?.id===e.pointerId)drag=null});
  scene.onBeforeRenderObservable.add(()=>{
   const dt=Math.min(engine.getDeltaTime(),50)*.001;room.updateDoor(camera.position,dt);

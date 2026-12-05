@@ -1,12 +1,14 @@
 import {TransformNode,MeshBuilder,Vector3,Quaternion,Mesh,StandardMaterial,Color3} from "@babylonjs/core";
 import {makePhysics,start,step,aim,chute,purchase,prepareCabinet} from "./key-physics.js";
-import {curve as fingerCurve} from "./claw-geometry.js";
+import {curve as fingerCurve,clampFingerAngle} from "./claw-geometry.js";
+import {makeTrayCarpet} from "./tray-carpet.js";
 import {guards,tray,cageScale,eraserSpec} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
 const fmt=n=>String(n).padStart(2,"0");
 export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
  const inventory=new Set(),claimed=new Set(),games=new Map();
  const metal=f.material("metal","#c1c9d3"),white=f.material("ivory","#f7f0f4"),black=f.material("trim","#5e5067");
+ const carpetMat=makeTrayCarpet(scene);
  const eraserMat=f.material("white eraser","#fffefa");
  const gold=f.material("key silver metal","#d1d5d9"),yellow=f.material("cage","#f6cf45"),pink=f.material("cage pink","#f48bb5");
  const group=(name,parent)=>{const g=new TransformNode(name,scene);g.parent=parent;g.metadata={gameplay:true};return g};
@@ -19,7 +21,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
  function build(cab,index){
   const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1));prepareCabinet(s);
   const root=group("key gameplay",cab.root),cages=new Map(),keys=new Map();
-  for(const [i,a] of tray.entries())box(root,"tray "+i,...a,i===3?black:white);
+  for(const [i,a] of tray.entries()){const surface=box(root,"tray "+i,...a,i===3?black:carpetMat);if(i!==3){const uv=surface.getVerticesData("uv");const positions=surface.getVerticesData("position");if(uv&&positions){for(let j=0;j<uv.length/2;j++){uv[j*2]=(positions[j*3]+a[3])/.24;uv[j*2+1]=(positions[j*3+2]+a[5])/.24}surface.setVerticesData("uv",uv)}}}
   const acrylic=f.material("chute acrylic glass","#e3f9ff",.24),rim=f.material("acrylic edge","#b1e3e9",.66);
   for(const a of guards){box(root,"chute acrylic guard",...a,acrylic);const [w,h,d,x,y,z]=a;box(root,"polished acrylic rim",w+.002,.007,d+.002,x,y+h/2,z,rim)}
   box(root,"chute wall rear",.19,.18,.018,chute.x,.57,-.105,black);
@@ -60,8 +62,10 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
    const finger=group("claw finger",pivot);finger.position.x=.027;finger.position.y=-.035;
    const curve=fingerCurve.map(([x,y])=>new Vector3(x,y,0));
    const tube=MeshBuilder.CreateTube("curved stainless finger",{path:curve,radius:.006,tessellation:8,cap:Mesh.CAP_ALL},scene);tube.parent=finger;tube.scaling.z=.55;tube.material=metal;
-   rod(pivot,"claw upper linkage",[.030,.012,0],[.043,-.061,0],.010,metal);
-   const screw=cylinder(finger,"pivot rivet",.016,.009,0,0,0,metal);screw.rotation.x=Math.PI/2;
+   // Rigid clevis and pivot pin; the old fixed diagonal link intersected a rotating finger.
+   for(const z of [-.008,.008])box(pivot,"rigid pivot clevis",.020,.038,.005,.027,-.020,z,metal);
+   const screw=cylinder(pivot,"pivot rivet",.016,.026,.027,-.035,0,metal);screw.rotation.x=Math.PI/2;
+   box(finger,"rigid finger root",.013,.018,.009,.006,-.006,0,metal);
    arms.push(finger);
   }
   const marker=group("claw landing marker",root),mark=new StandardMaterial("landing indicator",scene);mark.disableLighting=true;mark.emissiveColor=new Color3(.1,1,.73);mark.alpha=.86;mark.backFaceCulling=false;
@@ -74,7 +78,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   const s=g.s;g.bridge.position.z=s.z;g.carriage.position.x=s.x;
   g.head.position.set(s.x,s.y,s.z);g.wire.scaling.y=Math.max(.02,1.50-s.y);g.wire.position.y=(1.50+s.y)/2;
   let y=.72;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.055)y=Math.max(y,p.y+.036)}g.marker.position.set(s.x,y+.006,s.z);g.marker.setEnabled(g.cab===selected&&s.phase==="idle"&&s.credits>0);
-  for(let i=0;i<g.arms.length;i++)g.arms[i].rotation.z=s.angles[i];
+  for(let i=0;i<g.arms.length;i++)g.arms[i].rotation.set(0,0,clampFingerAngle(s.angles[i]));
   for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);if(!o.rotationQuaternion)o.rotationQuaternion=Quaternion.Identity();o.rotationQuaternion.set(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w);const k=g.keys.get(c.number);k.setEnabled(c.active);const q=c.key?.quaternion||c.body.quaternion;if(!k.rotationQuaternion)k.rotationQuaternion=Quaternion.Identity();k.rotationQuaternion.set(q.x,q.y,q.z,q.w);if(c.key)k.position.set(c.key.position.x,c.key.position.y,c.key.position.z);else{const local=new Vector3(.078*cageScale,-.017*cageScale,0),rotated=local.applyRotationQuaternion(o.rotationQuaternion);k.position.copyFrom(o.position.add(rotated))}}
  }
  let selected=null,lastNotice="",dirty=true;
