@@ -3,6 +3,7 @@ import {version} from "../package.json";
 import {createUpdateMonitor} from "./updates.js";
 import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
+import {installOperatorPanel} from "./operator-panel.js";
 import {createKeyGame} from "./key-game.js";
 import {createJoystick} from "./joystick.js";
 import {fixedPlayRadius,screenToCabinet} from "./play-view.js";
@@ -49,7 +50,7 @@ async function init(){
  machines.push(...zone.banks);
  machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
  const sound=createPlayAudio();
- const keyGame=createKeyGame(scene,f,machines,zone.cells,{sound});
+ const keyGame=createKeyGame(scene,f,machines,zone.cells,{sound,mobile,onLockerFocus:focusLocker,onReward:showReward,onRewardDone:finishReward});
  for(const cab of keyCabinets)cab.root.metadata={...cab.root.metadata,gameplay:true};
  if(!mobile){upgradeMaterials(scene);await installCabinetModels(scene,machines);room.addShadows()}
  else{
@@ -68,22 +69,22 @@ async function init(){
   scene.skipPointerMovePicking=true;scene.skipPointerDownPicking=true;scene.skipPointerUpPicking=true;
   for(const mesh of scene.meshes)if(!mesh.checkCollisions&&mesh.name!=="door glass")mesh.isPickable=false;
  }
- let selected=null,near=null,saved=null,drag=null,lockFailed=false,paying=false,orbit=null;
+ let selected=null,near=null,nearCell=null,saved=null,drag=null,lockFailed=false,paying=false,orbit=null,operatorOpen=false,rewardView=null;
  applyMachineFinishes(scene,{mobile});refineGlass(scene,{mobile});
  const paymentAudio=new Audio(import.meta.env.BASE_URL+"audio/payment.mp3");paymentAudio.preload="auto";
  const keys=new Set(),coarse=mobile,joystick=createJoystick(canvas);
  const locked=()=>document.pointerLockElement===canvas;
- const active=()=>!selected;
+ const active=()=>!selected&&!operatorOpen;
  const pitch=1.553;
  function rotate(dx,dy){camera.rotation.y+=dx*.0026;camera.rotation.x=Math.max(-pitch,Math.min(pitch,camera.rotation.x+dy*.0026));camera.rotation.z=0}
  function stop(){joystick.reset();drag=null;keys.clear();camera.cameraDirection.setAll(0);camera.cameraRotation.setAll(0)}
  function syncUI(){
-  updater.setSafe(!selected);
+  updater.setSafe(!selected&&!operatorOpen);
   document.body.classList.toggle("fps-locked",locked());
   $("inspect").hidden=!near||!!selected||(!coarse&&!locked());
   $("exit").hidden=!selected;$("top-view").hidden=!orbit;
  }
- function requestLock(){if(coarse||selected||locked())return;try{const p=canvas.requestPointerLock();if(p&&typeof p.catch==="function")p.catch(()=>{lockFailed=true})}catch(e){lockFailed=true}}
+ function requestLock(){if(coarse||selected||operatorOpen||locked())return;try{const p=canvas.requestPointerLock();if(p&&typeof p.catch==="function")p.catch(()=>{lockFailed=true})}catch(e){lockFailed=true}}
  document.addEventListener("pointerlockchange",()=>{if(!locked())stop();else lockFailed=false;syncUI()});
  document.addEventListener("pointerlockerror",()=>{lockFailed=true});
  document.addEventListener("mousemove",e=>{if(locked()&&!selected)rotate(e.movementX,e.movementY)});
@@ -126,14 +127,18 @@ async function init(){
   el.style.left=rect.left+Math.min(a.x,b.x)*sx+"px";el.style.top=rect.top+Math.min(a.y,b.y)*sy+"px";
   el.style.width=Math.abs(b.x-a.x)*sx+"px";el.style.height=Math.abs(b.y-a.y)*sy+"px";
  }
+ function focusLocker(cell){cell.door.computeWorldMatrix(true);const pos=Vector3.TransformCoordinates(cell.lockPosition,cell.door.getWorldMatrix());camera.position.copyFrom(pos.add(new Vector3(-.08,.045,-.52)));camera.setTarget(pos.add(new Vector3(-.08,0,.02)));camera.fov=.80;}
+ function showReward(cell){const meshes=cell.prize.getChildMeshes();rewardView={mask:camera.layerMask,clear:scene.clearColor.clone(),position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov,meshes:meshes.map(m=>[m,m.layerMask])};for(const m of meshes)m.layerMask|=0x20000000;camera.layerMask=0x20000000;scene.clearColor=new Color4(.065,.048,.085,1);cell.prize.computeWorldMatrix(true);const target=cell.prize.getAbsolutePosition().clone();camera.position.copyFrom(target.add(new Vector3(0,.025,-.39)));camera.setTarget(target);camera.fov=.65;}
+ function finishReward(){if(!rewardView)return;for(const [m,mask] of rewardView.meshes)m.layerMask=mask;camera.layerMask=rewardView.mask;scene.clearColor=rewardView.clear;camera.position.copyFrom(rewardView.position);camera.rotation.copyFrom(rewardView.rotation);camera.fov=rewardView.fov;rewardView=null;leave()}
+ const operator=installOperatorPanel(keyGame,{canOpen:()=>!selected,onOpen:()=>{operatorOpen=true;stop();if(locked())document.exitPointerLock();syncUI()},onClose:()=>{operatorOpen=false;syncUI();canvas.focus()}});
  function interact(){
-  if(selected){leave();return}if(!near)return;
-  selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov,layerMask:camera.layerMask};stop();if(locked())document.exitPointerLock();
+  if(operatorOpen)return;if(selected){leave();return}if(!near)return;
+  const cell=nearCell;selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov,layerMask:camera.layerMask};stop();if(locked())document.exitPointerLock();
   if(keyGame.hasGame(selected)){if(keyGame.credits(selected)>0)startGame();else showPayment();return}
   const portrait=canvas.clientHeight>canvas.clientWidth,isLocker=selected.type==="locker";
   camera.position.copyFrom(selected.root.position.add(selected.front.scale(isLocker?(portrait?2.35:1.70):1.40)));
   camera.position.y=isLocker?1.40:selected.type==="mini"?1.30:1.55;camera.fov=isLocker?(portrait?1.25:1.04):saved.fov;
-  const target=selected.root.position.clone();target.y=isLocker?1.00:selected.height*.67;camera.setTarget(target);keyGame.enter(selected);syncUI();
+  const target=selected.root.position.clone();target.y=isLocker?1.00:selected.height*.67;camera.setTarget(target);keyGame.enter(selected,cell);syncUI();
  }
  for(const btn of document.querySelectorAll("[data-purchase]"))btn.onclick=()=>{
   if(!paying||!selected||!keyGame.buy(selected,Number(btn.dataset.purchase)))return;
@@ -151,6 +156,7 @@ async function init(){
  $("top-view").onclick=()=>{if(orbit){orbit.elevation=orbit.elevation>1.3?.24:1.553;setOrbit()}};
  const movement=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","ShiftLeft","ShiftRight"]);
  window.addEventListener("keydown",e=>{
+  if(e.shiftKey&&e.code==="KeyA"&&!e.repeat){if(operator.toggle()){e.preventDefault();return}}if(operatorOpen)return;
   if(e.code==="Escape"&&selected){leave();return}
   if(e.code==="KeyE"&&!e.repeat){e.preventDefault();interact();return}
   if(selected&&!paying&&keyGame.hasGame(selected)&&e.code==="Space"){e.preventDefault();if(!e.repeat)keyGame.drop();return}
@@ -158,7 +164,7 @@ async function init(){
  });
  window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",stop);document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
  canvas.addEventListener("pointerdown",e=>{
-  if(paying||!$("credit-end").hidden)return;
+  if(operatorOpen||keyGame.busy()&&!orbit||paying||!$("credit-end").hidden)return;
   if(coarse){
    if(selected&&!orbit)return;e.preventDefault();const rect=canvas.getBoundingClientRect();
    if(e.clientX<rect.left+rect.width*.52){joystick.begin(e);return}
@@ -184,6 +190,7 @@ async function init(){
   const up=keys.has("KeyW")||keys.has("ArrowUp"),down=keys.has("KeyS")||keys.has("ArrowDown"),left=keys.has("KeyA")||keys.has("ArrowLeft"),right=keys.has("KeyD")||keys.has("ArrowRight");
   let x=Number(right)-Number(left)+joystick.x,z=Number(up)-Number(down)-joystick.y;
   const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}
+  if(operatorOpen)return;
   if(paying){positionPayment();return}
   if(orbit){const input=screenToCabinet(x,z,orbit.azimuth);keyGame.update(dt,input.x,input.z);const ended=keyGame.credits(selected)===0&&!keyGame.busy();if(ended&&$("credit-end").hidden)stop();$("credit-end").hidden=!ended;}
   else keyGame.update(dt,x,z);
@@ -192,7 +199,7 @@ async function init(){
   const front=new Vector3(Math.sin(camera.rotation.y),0,Math.cos(camera.rotation.y)),side=new Vector3(Math.cos(camera.rotation.y),0,-Math.sin(camera.rotation.y));
   const v=front.scale(z).add(side.scale(x));
   if(v.lengthSquared()>0){const speed=keys.has("ShiftLeft")||keys.has("ShiftRight")?3.6:2.0;camera.cameraDirection.addInPlace(v.scale(dt*speed))}
-  near=null;let best=Infinity;
+  near=null;nearCell=null;let best=Infinity;
   // Choose the front-facing object closest to the player's view, not a neighboring locker merely because its center is closer.
   for(const machine of machines){
    const v=camera.position.subtract(machine.root.position);v.y=0;const d=v.length();
@@ -203,7 +210,7 @@ async function init(){
    if(score<best){near=machine;best=score}
   }
   $("inspect").hidden=!near||(!coarse&&!locked());
-  if(near){const action=keyGame.hasGame(near)?(keyGame.credits(near)>0?"플레이":"결제"):"확인";$("inspect").textContent=coarse?action:"E · "+action;}
+  if(near){if(near.type==="locker"){const direction=camera.getForwardRay().direction;let bestCell=.12;for(const cell of near.cells){cell.door.computeWorldMatrix(true);const center=cell.door.getAbsolutePosition().add(new Vector3(.12,0,0)),delta=center.subtract(camera.position),dist=delta.length(),along=Vector3.Dot(delta,direction);if(along<=0||dist>2.2)continue;const error=delta.subtract(direction.scale(along)).length();if(error<bestCell&&keyGame.owns(cell.number)){nearCell=cell;bestCell=error}}}const action=nearCell?String(nearCell.number).padStart(2,"0")+"번 열기":keyGame.hasGame(near)?(keyGame.credits(near)>0?"플레이":"결제"):"확인";$("inspect").textContent=coarse?action:"E · "+action;}
 
  });
  syncUI();canvas.focus();engine.resize();

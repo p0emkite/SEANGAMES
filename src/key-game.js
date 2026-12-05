@@ -1,11 +1,13 @@
 import {TransformNode,MeshBuilder,Vector3,Quaternion,Mesh,StandardMaterial,Color3} from "@babylonjs/core";
-import {makePhysics,start,step,aim,chute,purchase,prepareCabinet} from "./key-physics.js";
+import {makePhysics,start,step,aim,chute,purchase,prepareCabinet,configurePhysics} from "./key-physics.js";
 import {curve as fingerCurve,clampFingerAngle} from "./claw-geometry.js";
+import {createKeyModel} from "./key-model.js";
+import {loadSettings,saveSettings} from "./machine-settings.js";
 import {makeTrayCarpet} from "./tray-carpet.js";
 import {guards,tray,cageScale,eraserSpec} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
 const fmt=n=>String(n).padStart(2,"0");
-export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
+export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,onLockerFocus,onReward,onRewardDone}={}){
  const inventory=new Set(),claimed=new Set(),games=new Map();
  const metal=f.material("metal","#c1c9d3"),white=f.material("ivory","#f7f0f4"),black=f.material("trim","#5e5067");
  const carpetMat=makeTrayCarpet(scene);
@@ -19,7 +21,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   o.rotationQuaternion=null;o.rotation.z=-Math.atan2(d.x,d.y);o.rotation.x=Math.atan2(d.z,Math.hypot(d.x,d.y));return o;
  }
  function build(cab,index){
-  const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1));prepareCabinet(s);
+  const s=makePhysics(Array.from({length:25},(_,i)=>index*25+i+1),loadSettings(index));prepareCabinet(s);
   const root=group("key gameplay",cab.root),cages=new Map(),keys=new Map();
   for(const [i,a] of tray.entries()){const surface=box(root,"tray "+i,...a,i===3?black:carpetMat);if(i!==3){const uv=surface.getVerticesData("uv");const positions=surface.getVerticesData("position");if(uv&&positions){for(let j=0;j<uv.length/2;j++){uv[j*2]=(positions[j*3]+a[3])/.24;uv[j*2+1]=(positions[j*3+2]+a[5])/.24}surface.setVerticesData("uv",uv)}}}
   const acrylic=f.material("chute acrylic glass","#e3f9ff",.24),rim=f.material("acrylic edge","#b1e3e9",.66);
@@ -37,10 +39,7 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
    // Silver ring passes through an outside lattice rail; key protrudes outside the cage.
    const ring=MeshBuilder.CreateTorus("key attachment ring",{diameter:.025,thickness:.0038,tessellation:12},scene);ring.parent=g;ring.position.set(.059,-.013,0);ring.rotation.x=Math.PI/2;ring.material=gold;
    const keyRoot=group("swinging key "+fmt(c.number),root);keyRoot.scaling.setAll(cageScale);keys.set(c.number,keyRoot);
-   const bow=MeshBuilder.CreateTorus("key bow",{diameter:.031,thickness:.008,tessellation:12},scene);bow.parent=keyRoot;bow.position.set(0,0,0);bow.material=gold;
-   box(keyRoot,"key blade",.060,.006,.016,.033,0,0,gold);
-   for(const [x,z,h] of [[.119,.011,.012],[.130,.014,.017],[.139,.010,.009]])box(keyRoot,"key tooth",.007,.006,h,x-.078,0,z,gold);
-   box(keyRoot,"key groove",.038,.002,.003,.033,.0035,-.003,black);
+   createKeyModel(scene,f,keyRoot,c.number,{mobile});
    cages.set(c.number,g);
   }
   for(const x of [-.38,.38])box(root,"gantry fixed rail",.015,.018,.59,x,1.60,0,metal);
@@ -81,18 +80,18 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   for(let i=0;i<g.arms.length;i++)g.arms[i].rotation.set(0,0,clampFingerAngle(s.angles[i]));
   for(const c of s.cages){const o=g.cages.get(c.number);o.setEnabled(c.active);o.position.set(c.body.position.x,c.body.position.y,c.body.position.z);if(!o.rotationQuaternion)o.rotationQuaternion=Quaternion.Identity();o.rotationQuaternion.set(c.body.quaternion.x,c.body.quaternion.y,c.body.quaternion.z,c.body.quaternion.w);const k=g.keys.get(c.number);k.setEnabled(c.active);const q=c.key?.quaternion||c.body.quaternion;if(!k.rotationQuaternion)k.rotationQuaternion=Quaternion.Identity();k.rotationQuaternion.set(q.x,q.y,q.z,q.w);if(c.key)k.position.set(c.key.position.x,c.key.position.y,c.key.position.z);else{const local=new Vector3(.078*cageScale,-.017*cageScale,0),rotated=local.applyRotationQuaternion(o.rotationQuaternion);k.position.copyFrom(o.position.add(rotated))}}
  }
- let selected=null,lastNotice="",dirty=true;
+ let selected=null,lastNotice="",dirty=true,sequence=null;
  for(const g of games.values())visual(g);
  function updateLockerButtons(){
   const panel=$("locker-grid");panel.replaceChildren();
   for(const cell of (selected?.cells??[])){
-   const button=document.createElement("button");button.type="button";button.textContent=fmt(cell.number)+(cell.number===25||cell.number===50?" ↑":"")+(claimed.has(cell.number)?" ✓":"");if(cell.number===25||cell.number===50)button.classList.add("top-locker-button");button.disabled=!inventory.has(cell.number)||claimed.has(cell.number);
+   const button=document.createElement("button");button.type="button";button.textContent=fmt(cell.number)+(cell.number===25||cell.number===50?" ↑":"")+(claimed.has(cell.number)?" ✓":"");if(cell.number===25||cell.number===50)button.classList.add("top-locker-button");button.disabled=!!sequence||!inventory.has(cell.number)||claimed.has(cell.number);
    button.setAttribute("aria-label",fmt(cell.number)+"번 로커");button.onclick=()=>claim(cell);panel.append(button);
   }
  }
  function claim(cell){
-  if(!selected?.cells?.includes(cell)||!inventory.has(cell.number)||claimed.has(cell.number))return;
-  inventory.delete(cell.number);claimed.add(cell.number);cell.open=true;cell.taken=false;cell.openTime=0;lastNotice=fmt(cell.number)+"번 경품 획득!";dirty=true;updateLockerButtons();
+  if(sequence||!selected?.cells?.includes(cell)||!inventory.has(cell.number)||claimed.has(cell.number))return;
+  const key=createKeyModel(scene,f,cell.door,cell.number,{mobile});key.scaling.setAll(.42);key.rotation.y=-Math.PI/2;const lock=cell.lockPosition;key.position.copyFrom(lock.add(new Vector3(0,0,-.085)));sequence={cell,key,time:0,stage:"insert",original:cell.prize.position.clone(),rotation:cell.prize.rotation.clone()};onLockerFocus?.(cell);lastNotice=fmt(cell.number)+"번 사물함 해금 중";dirty=true;updateLockerButtons();
  }
  function refresh(){
   const g=games.get(selected),playing=!!g,locker=selected?.type==="locker";
@@ -102,11 +101,11 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   $("key-result").textContent=playing?(g.s.notice||lastNotice):lastNotice;
   $("drop").disabled=!g||g.s.phase!=="idle"||g.s.credits<=0||!g.s.cages.some(c=>c.active);
   $("drop").textContent=g&&g.s.phase!=="idle"?"뽑는 중":g&&!g.s.cages.some(c=>c.active)?"상자 없음":g&&g.s.credits<=0?"횟수 소진":"뽑기";
-  $("exit").disabled=!!g&&g.s.phase!=="idle";
+  $("exit").disabled=!!sequence||!!g&&g.s.phase!=="idle";
  }
- function enter(cab){selected=cab;lastNotice="";dirty=true;if(cab.type==="locker")updateLockerButtons();refresh()}
+ function enter(cab,cell){selected=cab;lastNotice="";dirty=true;if(cab.type==="locker"){updateLockerButtons();if(cell&&inventory.has(cell.number)&&!claimed.has(cell.number))claim(cell)}refresh()}
  function leave(){if(busy())return false;games.get(selected)?.marker.setEnabled(false);selected=null;lastNotice="";refresh();return true}
- function busy(){const g=games.get(selected);return !!g&&g.s.phase!=="idle"}
+ function busy(){const g=games.get(selected);return !!sequence||!!g&&g.s.phase!=="idle"}
  function drop(){const g=games.get(selected);if(g&&start(g.s)){sound?.down();lastNotice="";dirty=true;refresh()}}
  $("drop").onclick=drop;
  function update(dt,x,z){
@@ -116,8 +115,16 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
    if(g.s.won.length){for(const n of g.s.won)inventory.add(n);g.s.won.length=0;dirty=true}
    if(old!==g.s.phase){if(g.s.phase==="lift")sound?.up();dirty=true}
   }
-  for(const cell of lockerCells)if(cell.open&&!cell.taken){cell.openTime+=dt;cell.door.rotation.y=Math.min(1.5,cell.openTime*2.8);if(cell.openTime>.95){cell.prize.setEnabled(false);cell.taken=true}}
+  if(sequence){
+   const a=sequence,c=a.cell;a.time+=dt;const ease=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
+   if(a.stage==="insert"){a.key.position.z=c.lockPosition.z-.085+.077*ease(a.time/.48);if(a.time>=.48){a.stage="turn";a.time=0}}
+   else if(a.stage==="turn"){a.key.rotation.z=Math.PI/2*ease(a.time/.40);if(a.time>=.40){inventory.delete(c.number);claimed.add(c.number);c.open=true;a.stage="door";a.time=0;playChime(false);dirty=true}}
+   else if(a.stage==="door"){c.door.rotation.y=-1.48*ease(a.time/.65);if(a.time>=.65){a.key.dispose();a.stage="prize";a.time=0;onReward?.(c);playChime(true);$("reward-title").textContent="상품 획득!";$("reward-name").textContent=fmt(c.number)+"번 · "+c.rewardName;$("reward-overlay").hidden=false;lastNotice=fmt(c.number)+"번 상품 획득!";dirty=true}}
+   else if(a.stage==="prize"){c.prize.rotation.y=a.rotation.y+a.time*.60;}
+  }
   if(dirty){refresh();dirty=false}
  }
- return {enter,leave,busy,drop,update,hasGame:c=>games.has(c),buy:(c,n)=>{const g=games.get(c);return !!g&&purchase(g.s,n)},credits:c=>games.get(c)?.s.credits??0};
+ function playChime(reward){try{const AudioContext=window.AudioContext||window.webkitAudioContext;if(!AudioContext)return;const ac=new AudioContext();ac.resume().catch(()=>{});const notes=reward?[523.25,659.25,783.99,1046.5]:[185,280];for(const [i,hz] of notes.entries()){const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+i*.09;o.type=reward?"sine":"triangle";o.frequency.value=hz;v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.085,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+.20);o.connect(v);v.connect(ac.destination);o.start(t);o.stop(t+.22)}setTimeout(()=>ac.close().catch(()=>{}),1000)}catch{}}
+ $("reward-confirm").onclick=()=>{if(sequence?.stage!=="prize")return;const a=sequence,c=a.cell;c.prize.rotation.copyFrom(a.rotation);c.prize.position.copyFrom(a.original);c.prize.setEnabled(false);c.taken=true;sequence=null;$("reward-overlay").hidden=true;onRewardDone?.(c);updateLockerButtons();dirty=true;refresh()};
+ return {enter,leave,busy,drop,update,owns:n=>inventory.has(n)&&!claimed.has(n),operatorMachines:()=>[...games.values()].map((g,i)=>({id:i,name:g.cab.name,config:{...g.s.config}})),configure:(id,config)=>{const g=[...games.values()][id];if(!g||!configurePhysics(g.s,config))return false;saveSettings(id,g.s.config);return true},hasGame:c=>games.has(c),buy:(c,n)=>{const g=games.get(c);return !!g&&purchase(g.s,n)},credits:c=>games.get(c)?.s.credits??0};
 }

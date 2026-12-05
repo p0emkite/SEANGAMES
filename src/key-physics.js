@@ -1,3 +1,4 @@
+import {normalizeSettings,releaseProgress} from "./machine-settings.js";
 import {initialCabinetPose} from "./cabinet-pose.js";
 import {World,Body,Box,Sphere,Vec3,SAPBroadphase,Material,ContactMaterial,PointToPointConstraint} from "cannon-es";
 import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle,clampFingerAngle} from "./claw-geometry.js";
@@ -17,15 +18,16 @@ function railShape(w,h,d){return shapeFilter(new Box(vec(w/2,h/2,d/2)),LATTICE,F
 
 export const packages=[{count:1,price:1000},{count:3,price:3000},{count:6,price:5000},{count:12,price:10000}];
 export function purchase(s,count){if(!packages.some(p=>p.count===count))return false;s.credits+=count;return true}
-export function makePhysics(numbers){
+export function makePhysics(numbers,settings){
+ const config=normalizeSettings(settings);
  const world=new World({gravity:vec(0,-9.81/cabinetScale,0),allowSleep:true});world.broadphase=new SAPBroadphase(world);world.solver.iterations=32;world.narrowphase.enableFrictionReduction=true;world.solver.tolerance=.0005;world.defaultContactMaterial.friction=.43;world.defaultContactMaterial.restitution=0;world.defaultContactMaterial.contactEquationStiffness=2e5;world.defaultContactMaterial.contactEquationRelaxation=8;world.defaultContactMaterial.frictionEquationStiffness=1e5;world.defaultContactMaterial.frictionEquationRelaxation=6;
  const plastic=new Material("plastic"),steel=new Material("steel"),deck=new Material("deck"),acrylic=new Material("acrylic"),carpet=new Material("carpet");
- world.addContactMaterial(new ContactMaterial(plastic,plastic,{friction:.43,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
+ world.addContactMaterial(new ContactMaterial(plastic,plastic,{friction:config.boxFriction,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
  world.addContactMaterial(new ContactMaterial(plastic,deck,{friction:.55,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
  world.addContactMaterial(new ContactMaterial(plastic,steel,{friction:.42,restitution:0,contactEquationStiffness:2e5,contactEquationRelaxation:7}));
  world.addContactMaterial(new ContactMaterial(plastic,acrylic,{friction:.34,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
  world.addContactMaterial(new ContactMaterial(steel,deck,{friction:.40,restitution:0,contactEquationStiffness:1.6e5,contactEquationRelaxation:9}));
- world.addContactMaterial(new ContactMaterial(plastic,carpet,{friction:.68,restitution:0,contactEquationStiffness:1.3e5,contactEquationRelaxation:10,frictionEquationStiffness:1e5,frictionEquationRelaxation:6}));
+ world.addContactMaterial(new ContactMaterial(plastic,carpet,{friction:config.floorFriction,restitution:0,contactEquationStiffness:1.3e5,contactEquationRelaxation:10,frictionEquationStiffness:1e5,frictionEquationRelaxation:6}));
  world.addContactMaterial(new ContactMaterial(steel,carpet,{friction:.55,restitution:0,contactEquationStiffness:1.3e5,contactEquationRelaxation:10}));
  // Separate breakaway and sliding friction using relative tangential speed. Smooth transition avoids stick-slip solver chatter.
  const originalFriction=world.narrowphase.createFrictionEquationsFromContact;
@@ -68,7 +70,7 @@ export function makePhysics(numbers){
   world.addBody(b);return {number,body:b,active:true,lastSafe:b.position.clone(),lastRotation:b.quaternion.clone(),quiet:0,restPosition:b.position.clone(),restRotation:b.quaternion.clone(),frozen:false,restMass:b.mass,supports:[],restAge:0,restWindow:null,key:null,keyJoint:null,detail:false};
  });
  const fingers=Array.from({length:3},(_,i)=>Array.from({length:curve.length-2},(_,j)=>{const b=new Body({mass:0,type:Body.KINEMATIC,material:steel,shape:shapeFilter(new Sphere(.0036),FINGER,BULK|LATTICE),collisionFilterGroup:FINGER,collisionFilterMask:BULK|LATTICE});world.addBody(b);return b}));
- const s={world,steel,cages,fingers,phase:"idle",time:0,x:home.x,y:home.y,z:home.z,grip:0,credits:0,won:[],notice:"",hook:null,attempts:0,accumulator:0,gripTried:false,angles:[openAngle,openAngle,openAngle],contacts:[],settled:false,quietTime:0,anchors:[],stats:{hooks:0,peakLift:0,slips:0,graspCounts:[0,0,0,0]},fingerContacts:[],entries:new Map(),previousTips:[],releaseAngles:null,statsExtra:{hole:0,key:0,friction:0,recoveries:0}};
+ const s={world,steel,plastic,carpet,config,cages,fingers,phase:"idle",time:0,x:home.x,y:home.y,z:home.z,grip:0,credits:0,won:[],notice:"",hook:null,attempts:0,accumulator:0,gripTried:false,angles:[openAngle,openAngle,openAngle],contacts:[],settled:false,quietTime:0,anchors:[],stats:{hooks:0,peakLift:0,slips:0,graspCounts:[0,0,0,0]},fingerContacts:[],entries:new Map(),previousTips:[],releaseAngles:null,statsExtra:{hole:0,key:0,friction:0,recoveries:0}};
  // Only the active cabinet runs full simulation; initial settling is performed on entry.
  moveFingers(s,1/120,true);return s;
 }
@@ -101,11 +103,12 @@ function moveFingers(s,dt,instant=false){
  }
 }
 export function aim(s,x,z,dt){if(s.phase!=="idle")return;s.x=clamp(s.x+x*dt*.30,-bounds.x,bounds.x);s.z=clamp(s.z+z*dt*.30,-bounds.z,bounds.z)}
+export function configurePhysics(s,settings){if(s.phase!=="idle")return false;s.config=normalizeSettings(settings);s.world.getContactMaterial(s.plastic,s.carpet).friction=s.config.floorFriction;s.world.getContactMaterial(s.plastic,s.plastic).friction=s.config.boxFriction;return true}
 export function start(s){
  if(s.phase!=="idle"||s.credits<=0||!s.cages.some(c=>c.active))return false;
  s.credits--;s.attempts++;s.gripTried=false;s.contacts=[];s.angles.fill(openAngle);s.notice="";s.fromX=s.x;s.fromZ=s.z;s.phase="descend";s.time=0;
  let top=.747;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.075)top=Math.max(top,p.y+.030)}
- s.grabY=clamp(top+0.05,.78,1.15);s.entries.clear();s.previousTips=[];s.releaseAngles=null;s.quietTime=0;s.settled=false;s.fingerContacts=[];
+ s.grabY=clamp(top+0.05-s.config.depth*.01/cabinetScale,.78,1.15);s.entries.clear();s.previousTips=[];s.releaseAngles=null;s.quietTime=0;s.settled=false;s.fingerContacts=[];
  // Wake on measured finger pressure or a retained contact, not just horizontal proximity.
  return true;
 }
@@ -188,12 +191,12 @@ function closeFingers(s,desired,refresh=true){
  }
  for(const hit of candidates){
   const b=hit.body||hit.c.body,a=hit.i*Math.PI*2/3,point=b.pointToWorldFrame(hit.p);
-  const pressure=Math.min(.024,Math.max(0,hit.angle-desired)*.075);
+  const pressure=Math.min(.024,Math.max(0,hit.angle-desired)*.075)*s.config.closeForce;
   if(pressure>.004){thaw(hit.c);b.applyForce(vec(-Math.cos(a)*pressure,0,Math.sin(a)*pressure),point.vsub(b.position))}
  }
 }
 function attach(s,groups){
- const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9));
+ const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9))*s.config.liftForce;
  s.hook={c:groups[0].hits[0].c,groups:[],budget:sum*factor};
  for(const {hits,quality} of groups){
   const c=hits[0].c,body=c.body;thaw(c);activateKey(s,c);
@@ -243,13 +246,13 @@ function updateGrip(s,dt){
 const smooth=t=>t*t*(3-2*t);
 function substep(s,dt){
 if(s.phase==="idle"&&s.settled)return;
- s.time+=dt;const t=d=>Math.min(1,s.time/d);
- if(s.phase==="descend"){s.y=mix(home.y,s.grabY,smooth(t(1.05)));s.grip=0;recordEntries(s);pushOnDescent(s);if(t(1.05)===1)next(s,"grip")}
- else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip,Math.floor(s.time*120+.1)%4===0||t(.78)===1);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
- else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45)));if(t(1.45)===1)next(s,"transfer")}
- else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z,smooth(t(1.10)));if(t(1.10)===1)next(s,"release")}
- else if(s.phase==="release"){if(!s.releaseAngles)s.releaseAngles=s.angles.slice();const r=clamp((s.time-.15)/.32,0,1);if(s.hook){for(const item of s.anchors)for(const eq of item.constraint.equations){const limit=item.limit*(1-r);eq.maxForce=limit;eq.minForce=-limit}if(r>.45)unhook(s)}s.grip=1-r;s.angles=s.releaseAngles.map(a=>mix(a,openAngle,smooth(r)));if(t(1.20)===1)next(s,"return")}
- else if(s.phase==="return"){s.x=mix(chute.x,home.x,t(.75));s.z=mix(chute.z,home.z,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
+ s.time+=dt;const t=d=>Math.min(1,s.time/d),cfg=s.config;
+ if(s.phase==="descend"){s.y=mix(home.y,s.grabY,smooth(t(1.05/cfg.downSpeed)));s.grip=0;recordEntries(s);pushOnDescent(s);if(t(1.05/cfg.downSpeed)===1)next(s,"grip")}
+ else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip*cfg.closeRange,Math.floor(s.time*120+.1)%4===0||t(.78)===1);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
+ else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45/cfg.upSpeed)));if(t(1.45/cfg.upSpeed)===1)next(s,"transfer")}
+ else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z,smooth(t(1.10)));s.y=mix(home.y,home.y+cfg.releaseHeight*.01/cabinetScale,smooth(t(1.10)));for(const item of s.anchors)for(const eq of item.constraint.equations){eq.maxForce=item.limit*cfg.travelForce;eq.minForce=-eq.maxForce}if(t(1.10)>=cfg.releaseAt){s.releaseX=s.x;s.releaseZ=s.z;s.releaseY=s.y;next(s,"release")}}
+ else if(s.phase==="release"){if(!s.releaseAngles)s.releaseAngles=s.angles.slice();const r=releaseProgress(s.time,cfg);if(s.hook){for(const item of s.anchors)for(const eq of item.constraint.equations){const limit=item.limit*cfg.travelForce*(1-r);eq.maxForce=limit;eq.minForce=-limit}if(r>.45)unhook(s)}s.grip=1-r;s.angles=s.releaseAngles.map(a=>mix(a,openAngle,smooth(r)));if(t(1.20)===1)next(s,"return")}
+ else if(s.phase==="return"){s.x=mix(s.releaseX??chute.x,home.x,t(.75));s.z=mix(s.releaseZ??chute.z,home.z,t(.75));s.y=mix(s.releaseY??home.y,home.y,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
  // Only use detailed cage rails around an actually lifted cage; resting piles retain stable bulk contact.
  for(const c of s.cages)if(c.active){const held=s.hook?.groups.some(h=>h.c===c);const near=s.cages.some(n=>n!==c&&n.active&&c.body.position.distanceTo(n.body.position)<.10);if(held&&near&&c.body.position.y>.82)detailCollision(c,true);else if(c.detail&&!near)detailCollision(c,false);}
  // Propagate support removal before solving: no floating frozen stacks.
