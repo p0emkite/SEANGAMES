@@ -196,7 +196,7 @@ function closeFingers(s,desired,refresh=true){
  }
 }
 function attach(s,groups){
- const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9))*s.config.liftForce*Math.min(1,s.config.closeForce);
+ const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9))*s.config.liftForce*s.config.closeForce;
  if(factor<=0)return;
  s.hook={c:groups[0].hits[0].c,groups:[],budget:sum*factor};
  for(const {hits,quality} of groups){
@@ -208,7 +208,9 @@ function attach(s,groups){
    if(hit.kind==="key"&&!hit.body){hit.p=hit.p.vsub(keyCenter);hit.body=c.key}const grabbed=hit.body||body,tip=vec(...fingerPointAt(s,hit.i,hit.j)),point=grabbed.pointToWorldFrame(hit.p);
    const anchor=new Body({mass:0,type:Body.KINEMATIC,collisionFilterGroup:0,collisionFilterMask:0,position:point});
    s.world.addBody(anchor);
-   const limit=h.budget/hits.length,constraint=new PointToPointConstraint(grabbed,hit.p,anchor,vec(),limit);constraint.collideConnected=false;
+   // Cannon-es GSSolver clamps lambda (impulse), and reports force as lambda / dt.
+   // Preserve default draw behavior with a calibrated nominal force scale; convert to 120 Hz impulse.
+   const limit=h.budget/hits.length*4/120,constraint=new PointToPointConstraint(grabbed,hit.p,anchor,vec(),limit);constraint.collideConnected=false;
    for(const eq of constraint.equations)eq.setSpookParams(6500,9,1/120);
    s.world.addConstraint(constraint);s.anchors.push({anchor,constraint,hit,h,limit,grabbed,offset:point.vsub(tip)});
   }
