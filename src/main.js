@@ -28,8 +28,8 @@ async function init(){
  const f=createFactory(scene,{mobile,safe}),room=createRoom(scene,f,{mobile,safe});
  const camera=new UniversalCamera("player",new Vector3(0,1.62,-5.5),scene);camera.setTarget(new Vector3(0,1.62,3));camera.minZ=.05;camera.maxZ=45;camera.fov=1.04;camera.speed=.24;camera.inertia=0;camera.angularSensibility=3200;camera.checkCollisions=true;camera.ellipsoid=new Vector3(.24,.72,.24);camera.keysUp=[87,38];camera.keysDown=[83,40];camera.keysLeft=[65,37];camera.keysRight=[68,39];camera.inputs.clear();scene.activeCamera=camera;
  const specs=[
- {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-3.125,z:5.7,color:"#d88db8"},
- {name:"열쇠뽑기 02",sign:"KEY BOX",type:"key",x:-2.175,z:5.7,color:"#d88db8"},
+ {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-2.8825,z:5.7,color:"#d88db8"},
+ {name:"열쇠뽑기 02",sign:"KEY BOX",type:"key",x:-2.4175,z:5.7,color:"#d88db8"},
  {name:"미니뽑기 01",sign:"MINI",type:"mini",x:-4.25,z:-3.8,rot:-Math.PI/2,color:"#a5bde5"},
  {name:"미니뽑기 02",sign:"MINI",type:"mini",x:-4.25,z:-2.9,rot:-Math.PI/2,color:"#c4aadf"},
  {name:"미니뽑기 03",sign:"MINI",type:"mini",x:-4.25,z:-2,rot:-Math.PI/2,color:"#e9adc6"},
@@ -82,10 +82,10 @@ async function init(){
   selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov};stop();if(locked())document.exitPointerLock();
   const isKey=keyGame.hasGame(selected),isLocker=selected.type==="locker";
   const portrait=canvas.clientHeight>canvas.clientWidth;
-  camera.position.copyFrom(selected.root.position.add(selected.front.scale(isKey||isLocker?(portrait?2.12:1.42):1.40)));
-  camera.position.y=isKey?1.78:isLocker?1.35:selected.type==="mini"?1.30:1.55;
-  camera.fov=isKey||isLocker?(portrait?1.24:1.04):saved.fov;
-  camera.setTarget(selected.root.position.add(new Vector3(0,isKey?1.06:isLocker?.92:selected.height*.67,0)));
+  camera.position.copyFrom(selected.root.position.add(selected.front.scale(isKey?(portrait?1.02:.83):isLocker?(portrait?2.35:1.70):1.40)));
+  camera.position.y=isKey?1.62:isLocker?1.40:selected.type==="mini"?1.30:1.55;
+  camera.fov=isKey?(portrait?1.05:.84):isLocker?(portrait?1.25:1.04):saved.fov;
+  const target=selected.root.position.clone();target.y=isKey?1.32:isLocker?1.00:selected.height*.67;camera.setTarget(target);
   keyGame.enter(selected);syncUI();
  }
  function leave(){if(!selected||!keyGame.leave())return;selected=null;camera.position.copyFrom(saved.position);camera.rotation.copyFrom(saved.rotation);camera.fov=saved.fov;stop();syncUI();canvas.focus()}

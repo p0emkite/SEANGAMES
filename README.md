@@ -1,4 +1,4 @@
-# SEANGAMES · Arcade v0.5.1
+# SEANGAMES · Arcade v0.5.2
 
 3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; first key draw MVP with session-only rewards; no accounts or payments yet.
 
@@ -47,3 +47,7 @@ Two key cabinets each contain six uniquely numbered cages matching the twelve lo
 ## v0.5.1 key cabinet wall
 
 The two key cabinets remain at the rear of the room, with a contiguous locker facade: six identical 0.54 x 0.29 m small lockers on each outer side, numbered top to bottom (01–06 left; 07–12 right), and two 0.94 x 0.40 m wide display lockers above the cabinets. The top lockers are display-only for now. Each side's interaction panel lists only its six real compartments. Other machines, room dimensions, mobile compatibility renderer and game logic remain unchanged. Interaction prioritizes nearby front-facing objects in the direction of view.
+
+## v0.5.2 compact integrated key wall
+
+The original two full-size cabinets are replaced by a single 0.93 m-wide central cabinet with a shared payment pedestal (0.795 m tall) and two scaled mini claw modules (0.465 m wide each). Two banks of 4 columns by 6 rows of identical 0.29 m square lockers flank the center. Each machine has one overhead locker equal to its width. All 50 lockers are active: left 01–24 plus upper 25; right 26–49 plus upper 50. Each mini claw holds 25 uniquely numbered smaller cages; common lattice mesh, door frame geometry and a number atlas reduce asset overhead. Top prizes can be claimed via the corresponding bank's panel. Payment hardware is decorative and no actual payment processing is introduced. The old full-size GLB is not used for the compact cabinets; desktop PBR and mobile compatibility remain. Grab mechanics are still kinematic. Cabinet and locker upper edges align at 1.88 m. Device testing required.

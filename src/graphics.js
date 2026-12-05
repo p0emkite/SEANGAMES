@@ -33,7 +33,7 @@ export function upgradeMaterials(scene){
  for(const [old] of converted)if(old.name==="polished white marble"&&old.reflectionTexture){old.reflectionTexture.dispose();old.reflectionTexture=null}
 }
 export async function installCabinetModels(scene,machines){
- const keys=machines.filter(m=>m.type==="key");if(!keys.length)return;
+ const keys=machines.filter(m=>m.type==="key"&&!m.compact);if(!keys.length)return;
  let container;
  try{
   container=await SceneLoader.LoadAssetContainerAsync(base+"models/","key-cabinet.glb",scene);

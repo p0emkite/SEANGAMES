@@ -14,7 +14,7 @@ export function createKeyGame(scene,f,machines,lockerCells){
   o.rotationQuaternion=null;o.rotation.z=-Math.atan2(d.x,d.y);o.rotation.x=Math.atan2(d.z,Math.hypot(d.x,d.y));return o;
  }
  function build(cab,index){
-  const s=newRound(Array.from({length:6},(_,i)=>index*6+i+1));
+  const s=newRound(Array.from({length:25},(_,i)=>index*25+i+1));
   const root=group("key gameplay",cab.root),cages=new Map();
   // Tray with an actual opening at the front-left; independent from the cabinet shell.
   box(root,"tray rear",.84,.045,.45,0,.69,.125,white);
@@ -23,19 +23,13 @@ export function createKeyGame(scene,f,machines,lockerCells){
   box(root,"chute dark bottom",.18,.02,.20,chute.x,.46,chute.z,black);
   box(root,"chute wall rear",.19,.18,.018,chute.x,.57,-.105,black);
   for(const c of s.cages){
-   const g=group("cage "+fmt(c.number),root),m=c.number%2?yellow:pink,half=.0525,t=.009;
-   for(const a of [-1,1])for(const b of [-1,1]){
-    box(g,"lattice",.105,t,t,0,a*half,b*half,m);box(g,"lattice",t,.105,t,a*half,0,b*half,m);box(g,"lattice",t,t,.105,a*half,b*half,0,m);
-   }
-   // Middle cross bars and a numbered eraser with a visible key inside.
-   for(const a of [-1,1]){
-    box(g,"lattice",.105,t,t,0,a*half,0,m);box(g,"lattice",t,.105,t,0,0,a*half,m);
-   }
+   const g=group("cage "+fmt(c.number),root),m=c.number%2?yellow:pink;
+   g.scaling.setAll(.58);f.lattice(g,m);
    box(g,"eraser",.065,.033,.055,0,-.021,0,white);
    const eraser=f.label(g,fmt(c.number),.05,.025,0,-.003,0,"#ffffff","#292929");eraser.rotation.x=Math.PI/2;
    box(g,"number plate",.068,.004,.038,0,.055,0,m);
    const tag=f.label(g,fmt(c.number),.061,.030,0,.059,0,c.number%2?"#f6cf45":"#f48bb5","#302d2b");tag.rotation.x=Math.PI/2;
-   const ring=MeshBuilder.CreateTorus("key bow",{diameter:.024,thickness:.004,tessellation:10},scene);ring.parent=g;ring.position.set(-.018,.002,.011);ring.material=gold;
+   box(g,"key bow",.018,.004,.015,-.018,.002,.011,gold);
    box(g,"key blade",.035,.004,.009,.007,.002,.011,gold);box(g,"key tooth",.008,.004,.014,.019,.002,.016,gold);
    cages.set(c.number,g);
   }
@@ -43,7 +37,7 @@ export function createKeyGame(scene,f,machines,lockerCells){
   const bridge=group("gantry bridge",root);box(bridge,"cross rail",.81,.022,.024,0,1.58,0,metal);
   const carriage=group("moving carriage",bridge);box(carriage,"carriage",.13,.068,.11,0,1.535,0,pink);
   const wire=box(carriage,"claw cable",.006,1,.006,0,1.48,0,black);
-  const head=group("claw head",root);cylinder(head,"claw motor",.052,.065,0,.01,0,metal);cylinder(head,"claw collar",.073,.02,0,-.035,0,metal);
+  const head=group("claw head",root);head.scaling.setAll(.60);cylinder(head,"claw motor",.052,.065,0,.01,0,metal);cylinder(head,"claw collar",.073,.02,0,-.035,0,metal);
   const arms=[];
   for(let i=0;i<3;i++){
    const pivot=group("claw pivot "+i,head);pivot.rotation.y=i*Math.PI*2/3;
@@ -66,7 +60,7 @@ export function createKeyGame(scene,f,machines,lockerCells){
  function updateLockerButtons(){
   const panel=$("locker-grid");panel.replaceChildren();
   for(const cell of (selected?.cells??[])){
-   const button=document.createElement("button");button.type="button";button.textContent=fmt(cell.number)+(claimed.has(cell.number)?" ✓":"");button.disabled=!inventory.has(cell.number)||claimed.has(cell.number);
+   const button=document.createElement("button");button.type="button";button.textContent=fmt(cell.number)+(cell.number===25||cell.number===50?" ↑":"")+(claimed.has(cell.number)?" ✓":"");if(cell.number===25||cell.number===50)button.classList.add("top-locker-button");button.disabled=!inventory.has(cell.number)||claimed.has(cell.number);
    button.setAttribute("aria-label",fmt(cell.number)+"번 로커");button.onclick=()=>claim(cell);panel.append(button);
   }
  }
