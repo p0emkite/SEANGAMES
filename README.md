@@ -1,4 +1,4 @@
-# SEANGAMES · Arcade v0.1.0
+# SEANGAMES · Arcade v0.2.0
 
 3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Machines are procedural placeholders; no actual prize draws, accounts or payments yet.
 
@@ -12,11 +12,12 @@ Connect the private GitHub repository, production branch main, project name sean
 
 ## Controls
 
-WASD / arrows, drag to look, E to inspect, Escape to leave. Touch direction buttons and drag on mobile. Graphics scaling available.
+WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift to sprint, E to inspect, E/Esc to leave inspection. Drag fallback when pointer lock is unavailable. Touch direction buttons and drag on mobile. Graphics scaling available.
 
 ## Structure
 
-- src/main.js: room, navigation, interaction, render loop
+- src/main.js: navigation, interaction, render loop
+- src/room.js: fixed-size room, tile atlas, architectural detailing and shadow setup
 - src/machines.js: replaceable machine factories
 - src/style.css: overlays and mobile controls
 
