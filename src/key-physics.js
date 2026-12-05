@@ -196,7 +196,8 @@ function closeFingers(s,desired,refresh=true){
  }
 }
 function attach(s,groups){
- const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9))*s.config.liftForce;
+ const sum=groups.reduce((n,g)=>n+g.quality.force,0),factor=Math.min(1,.83/Math.max(sum,1e-9))*s.config.liftForce*Math.min(1,s.config.closeForce);
+ if(factor<=0)return;
  s.hook={c:groups[0].hits[0].c,groups:[],budget:sum*factor};
  for(const {hits,quality} of groups){
   const c=hits[0].c,body=c.body;thaw(c);activateKey(s,c);
@@ -250,7 +251,7 @@ if(s.phase==="idle"&&s.settled)return;
  if(s.phase==="descend"){s.y=mix(home.y,s.grabY,smooth(t(1.05/cfg.downSpeed)));s.grip=0;recordEntries(s);pushOnDescent(s);if(t(1.05/cfg.downSpeed)===1)next(s,"grip")}
  else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip*cfg.closeRange,Math.floor(s.time*120+.1)%4===0||t(.78)===1);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
  else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45/cfg.upSpeed)));if(t(1.45/cfg.upSpeed)===1)next(s,"transfer")}
- else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x+cfg.releaseOffsetX*.01/cabinetScale,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z+cfg.releaseOffsetZ*.01/cabinetScale,smooth(t(1.10)));s.y=mix(home.y,home.y+cfg.releaseHeight*.01/cabinetScale,smooth(t(1.10)));for(const item of s.anchors)for(const eq of item.constraint.equations){eq.maxForce=item.limit*cfg.travelForce;eq.minForce=-eq.maxForce}if(t(1.10)>=cfg.releaseAt){s.releaseX=s.x;s.releaseZ=s.z;s.releaseY=s.y;next(s,"release")}}
+ else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x+cfg.releaseOffsetX*.01/cabinetScale,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z+cfg.releaseOffsetZ*.01/cabinetScale,smooth(t(1.10)));s.y=mix(home.y,home.y+cfg.releaseHeight*.01/cabinetScale,smooth(t(1.10)));if(cfg.travelForce===0&&s.hook)unhook(s);for(const item of s.anchors)for(const eq of item.constraint.equations){eq.maxForce=item.limit*cfg.travelForce;eq.minForce=-eq.maxForce}if(t(1.10)>=cfg.releaseAt){s.releaseX=s.x;s.releaseZ=s.z;s.releaseY=s.y;next(s,"release")}}
  else if(s.phase==="release"){if(!s.releaseAngles)s.releaseAngles=s.angles.slice();const r=releaseProgress(s.time,cfg);if(s.hook){for(const item of s.anchors)for(const eq of item.constraint.equations){const limit=item.limit*cfg.travelForce*(1-r);eq.maxForce=limit;eq.minForce=-limit}if(r>.45)unhook(s)}s.grip=1-r;s.angles=s.releaseAngles.map(a=>mix(a,openAngle,smooth(r)));if(t(1.20)===1)next(s,"return")}
  else if(s.phase==="return"){s.x=mix(s.releaseX??chute.x,home.x,t(.75));s.z=mix(s.releaseZ??chute.z,home.z,t(.75));s.y=mix(s.releaseY??home.y,home.y,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
  // Only use detailed cage rails around an actually lifted cage; resting piles retain stable bulk contact.
