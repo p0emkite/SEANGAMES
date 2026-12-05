@@ -1,4 +1,4 @@
-# SEANGAMES · Arcade v0.4.2
+# SEANGAMES · Arcade v0.4.3
 
 3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; no actual prize draws, accounts or payments yet.
 
@@ -12,7 +12,7 @@ Connect the private GitHub repository, production branch main, project name sean
 
 ## Controls
 
-WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift to sprint, E to inspect, E/Esc to leave inspection. Drag fallback when pointer lock is unavailable. Touch direction buttons and drag on mobile. High graphics fixed. No desktop HUD except a small top-right version indicator sourced from package.json; the first click activates pointer lock. Mobile keeps icon-only controls.
+WASD / arrows, pointer lock mouse look (click to resume, Esc to release), Shift to sprint, E to inspect, E/Esc to leave inspection. Drag fallback when pointer lock is unavailable. Touch direction buttons and drag on mobile. Desktop high graphics fixed; mobile automatically uses a compatibility renderer. No desktop HUD except a small top-right version indicator sourced from package.json; the first click activates pointer lock. Mobile keeps icon-only controls.
 
 ## Structure
 
@@ -31,3 +31,7 @@ Space dimensions 10 x 14 m; ceiling 3 m. Exterior landing is decorative, with a 
 ## Poly Haven materials
 
 `npm run build` runs `npm run assets:polyhaven` first. Downloads the two selected CC0 sources at 4K, prepares 4K WebP albedo and 2K normal/roughness maps, and serves them locally. Floor albedo is whitened while retaining fine source detail. Generated maps are ignored by Git; a missing download keeps procedural fallback. For local development run `npm run assets:polyhaven` before `npm run dev`. Inspect `<html data-polyhaven-wall=... data-polyhaven-floor=...>` in DevTools to distinguish loaded from fallback. See ASSET_LICENSES.md.
+
+## Mobile blank-screen hotfix
+
+Mobile renders procedural geometry with StandardMaterial first, no HDR, shadow map, GLB or Havok startup allocation. Static prize meshes are batched by material. The selected Poly Haven diffuse maps are prepared at 2K for sequential mobile upload after the first frames; desktop PBR assets remain unchanged. Mobile temporarily uses the original cabinet geometry, scalar gloss and no normal/ORM maps. DevTools `data-render-state`, `data-renderer`, and Poly Haven status help diagnose startup; context loss/render errors show a small recovery message. Device testing is required.

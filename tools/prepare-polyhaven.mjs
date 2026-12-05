@@ -3,7 +3,7 @@ import {join} from "node:path";
 import sharp from "sharp";
 const root="public/textures/polyhaven";
 await mkdir(root,{recursive:true});
-const version=1;
+const version=2;
 const specs=[{id:"white_stucco",key:"wall"},{id:"floor_tiles_06",key:"floor"}];
 const out={version,assets:{}};
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
@@ -51,7 +51,7 @@ async function packRough(source,isFloor){
 }
 async function prepare(spec){
  const dir=join(root,spec.key);await mkdir(dir,{recursive:true});
- const names=["albedo.webp","normal.png","orm.png"],files=names.map(n=>join(dir,n));
+ const names=["albedo.webp","normal.png","orm.png","albedo-mobile.webp"],files=names.map(n=>join(dir,n));
  const tag=join(dir,"prepared-v"+version);
  try{await stat(tag);await Promise.all(files.map(async p=>{if((await stat(p)).size<1000)throw Error("empty cache")}));return true}catch{}
  try{
@@ -59,7 +59,8 @@ async function prepare(spec){
   const albedo=spec.key==="floor"?await whiteMarble(diffuse):await sharp(diffuse).resize(4096,4096,{fit:"fill"}).removeAlpha().webp({quality:91}).toBuffer();
   const normal=await sharp(await download(spec.id,"nor_gl")).resize(2048,2048,{fit:"fill"}).removeAlpha().png().toBuffer();
   const orm=await packRough(await download(spec.id,"rough"),spec.key==="floor");
-  for(const [i,buffer] of [albedo,normal,orm].entries()){
+  const mobileAlbedo=await sharp(albedo).resize(2048,2048,{fit:"fill"}).webp({quality:88}).toBuffer();
+  for(const [i,buffer] of [albedo,normal,orm,mobileAlbedo].entries()){
    if(buffer.length>25*1024*1024)throw Error("Cloudflare asset too large");
    await writeFile(files[i]+".tmp",buffer);await rename(files[i]+".tmp",files[i]);
   }
@@ -69,7 +70,7 @@ async function prepare(spec){
  }catch(e){console.warn("Poly Haven "+spec.id+" unavailable; procedural fallback retained:",e.message);return false}
 }
 for(const spec of specs){
- if(await prepare(spec))out.assets[spec.key]={source:spec.id,albedo:spec.key+"/albedo.webp",normal:spec.key+"/normal.png",orm:spec.key+"/orm.png"};
+ if(await prepare(spec))out.assets[spec.key]={source:spec.id,albedo:spec.key+"/albedo.webp",normal:spec.key+"/normal.png",orm:spec.key+"/orm.png",mobileAlbedo:spec.key+"/albedo-mobile.webp"};
 }
 await writeFile(join(root,"manifest.json"),JSON.stringify(out,null,2));
 console.log("Poly Haven manifest:",JSON.stringify(out));

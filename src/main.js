@@ -1,7 +1,6 @@
 import "./style.css";
 import {version} from "../package.json";
-import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,HavokPlugin} from "@babylonjs/core";
-import HavokPhysics from "@babylonjs/havok";
+import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
 import {createRoom} from "./room.js";
 import {installPolyHaven} from "./polyhaven.js";
@@ -9,11 +8,16 @@ import {setupGraphics,upgradeMaterials,installCabinetModels} from "./graphics.js
 const $=id=>document.getElementById(id);
 $("game-version").textContent=`v${version}`;
 async function init(){
- const canvas=$("world"),engine=new Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true});
- engine.setHardwareScalingLevel(1);
+ const canvas=$("world");
+ const mobile=matchMedia("(pointer:coarse)").matches||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+ const engine=new Engine(canvas,true,{preserveDrawingBuffer:false,stencil:!mobile,antialias:true});
+ engine.setHardwareScalingLevel(mobile?Math.max(1,Math.min(1.6,devicePixelRatio/2)):1);
+ document.documentElement.dataset.renderer=mobile?"mobile-compat":"desktop-pbr";
+ canvas.addEventListener("webglcontextlost",e=>{e.preventDefault();document.documentElement.dataset.renderState="context-lost";$("error").hidden=false;$("error").textContent="그래픽 연결이 끊겼습니다. 화면이 복구되지 않으면 새로고침해 주세요."});
+ canvas.addEventListener("webglcontextrestored",()=>{$("error").hidden=true;document.documentElement.dataset.renderState="restored";engine.resize()});
  const scene=new Scene(engine);scene.clearColor=new Color4(.16,.17,.19,1);scene.ambientColor=new Color3(.39,.39,.39);scene.collisionsEnabled=true;
- setupGraphics(scene);
- const f=createFactory(scene),room=createRoom(scene,f);
+ if(!mobile)setupGraphics(scene);
+ const f=createFactory(scene),room=createRoom(scene,f,{mobile});
  const camera=new UniversalCamera("player",new Vector3(0,1.62,-5.5),scene);camera.setTarget(new Vector3(0,1.62,3));camera.minZ=.05;camera.maxZ=45;camera.fov=1.04;camera.speed=.24;camera.inertia=0;camera.angularSensibility=3200;camera.checkCollisions=true;camera.ellipsoid=new Vector3(.24,.72,.24);camera.keysUp=[87,38];camera.keysDown=[83,40];camera.keysLeft=[65,37];camera.keysRight=[68,39];camera.inputs.clear();scene.activeCamera=camera;
  const specs=[
  {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-3.7,z:5.7,color:"#d88db8"},
@@ -26,11 +30,16 @@ async function init(){
  {name:"일반뽑기 03",sign:"PLUSH",type:"normal",x:4.2,z:-1.2,rot:Math.PI/2,color:"#d4b8e8"},
  {name:"일반뽑기 04",sign:"PLUSH",type:"normal",x:4.2,z:-.1,rot:Math.PI/2,color:"#a8cae6"}
  ];const machines=specs.map(f.machine);f.lockers(-1.45,5.7);machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
- upgradeMaterials(scene);
- await installCabinetModels(scene,machines);
- room.addShadows();
+ if(!mobile){upgradeMaterials(scene);await installCabinetModels(scene,machines);room.addShadows()}
+ else{
+  // Consolidate purely decorative prize meshes. Keep cabinet collisions, labels and doors intact.
+  const groups=new Map();
+  for(const mesh of scene.meshes){if(mesh.checkCollisions||!mesh.material||mesh.material.alpha<.99||!["plush","ear","eye","plush nose","plush cheek","lattice","eraser","number plate"].includes(mesh.name))continue;
+   const key=mesh.parent?.uniqueId+":"+mesh.material.uniqueId;const group=groups.get(key)||[];group.push(mesh);groups.set(key,group);}
+  for(const group of groups.values())if(group.length>1){try{for(const mesh of group)mesh.computeWorldMatrix(true);const merged=Mesh.MergeMeshes(group,true,true);if(merged){merged.name="static prize batch";merged.checkCollisions=false;merged.isPickable=false;}}catch(e){console.warn("Prize batch skipped",e)}}
+ }
  let selected=null,near=null,saved=null,drag=null,lockFailed=false;
- const held=new Set(),keys=new Set(),coarse=matchMedia("(pointer:coarse)").matches;
+ const held=new Set(),keys=new Set(),coarse=mobile;
  const locked=()=>document.pointerLockElement===canvas;
  const active=()=>!selected;
  const pitch=1.553;
@@ -80,11 +89,24 @@ async function init(){
   near=null;let dist=2.05;for(const m of machines){const v=camera.position.subtract(m.root.position);v.y=0;const d=v.length();if(d<dist&&Vector3.Dot(v,m.front)>.35){near=m;dist=d}}
   if(coarse)$("inspect").hidden=!near;
  });
- syncUI();canvas.focus();
- engine.runRenderLoop(()=>scene.render());window.addEventListener("resize",()=>engine.resize());
- // Load prepared local textures without delaying navigation. Keep a diagnostic in DevTools, not a new HUD.
- installPolyHaven(scene).then(status=>{document.documentElement.dataset.polyhavenWall=status.wall?"loaded":"fallback";document.documentElement.dataset.polyhavenFloor=status.floor?"loaded":"fallback";console.info("Poly Haven surfaces",status)}).catch(console.warn);
- // Physics is optional at this stage. The walking collision system is independent.
- try{const hk=await HavokPhysics();scene.enablePhysics(new Vector3(0,-9.81,0),new HavokPlugin(true,hk));console.info("Havok initialized")}catch(e){console.warn("Havok unavailable; exploration remains enabled",e)}
+ syncUI();canvas.focus();engine.resize();
+ let frames=0,optionalStarted=false,renderFailed=false;
+ function startOptional(){
+  if(optionalStarted)return;optionalStarted=true;
+  installPolyHaven(scene,{mobile}).then(status=>{document.documentElement.dataset.polyhavenWall=status.wall?"loaded":"fallback";document.documentElement.dataset.polyhavenFloor=status.floor?"loaded":"fallback";console.info("Poly Haven surfaces",status)}).catch(console.warn);
+  // No physical game is active yet; mobile does not allocate a Havok world.
+  if(!mobile)Promise.all([import("@babylonjs/havok"),import("@babylonjs/core")]).then(async ([hk,core])=>{const physics=await hk.default();scene.enablePhysics(new Vector3(0,-9.81,0),new core.HavokPlugin(true,physics))}).catch(e=>console.warn("Optional Havok unavailable",e));
+ }
+ engine.runRenderLoop(()=>{
+  if(renderFailed||document.documentElement.dataset.renderState==="context-lost")return;
+  try{
+   scene.render();
+   if(++frames===1){document.documentElement.dataset.renderState="rendered";$("error").hidden=true}
+   if(frames===8)setTimeout(startOptional,0);
+  }catch(e){renderFailed=true;console.error("Render failure",e);document.documentElement.dataset.renderState="failed";$("error").hidden=false;$("error").textContent="3D 화면을 표시하지 못했습니다. 새로고침해 주세요. ("+String(e?.message||e).slice(0,160)+")"}
+ });
+ window.addEventListener("resize",()=>engine.resize());window.visualViewport?.addEventListener("resize",()=>engine.resize());
+ setTimeout(()=>{if(!frames&&!renderFailed&&document.documentElement.dataset.renderState!=="context-lost"){$("error").hidden=false;$("error").textContent="3D 화면을 불러오지 못했습니다. 새로고침해 주세요."}},12000);
+
 }
 init().catch(e=>{console.error(e);$("error").hidden=false;$("error").textContent="3D 엔진을 초기화할 수 없습니다. WebGL을 지원하는 브라우저에서 새로고침해 주세요. "+e.message});

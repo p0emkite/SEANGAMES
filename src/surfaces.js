@@ -10,8 +10,8 @@ function noise(seed){
  }}
  return {rand,grid};
 }
-export function makeSilk(scene){
- const n=512,{grid}=noise(1341),low=grid(32),med=grid(96),fine=grid(192);
+export function makeSilk(scene,n=512){
+ const {grid}=noise(1341),low=grid(32),med=grid(96),fine=grid(192);
  const h=new Float32Array(n*n);
  for(let y=0;y<n;y++)for(let x=0;x<n;x++){
   const u=x/n,v=y/n,w=(low(u,v)-.5)*.014;
@@ -33,8 +33,8 @@ export function makeSilk(scene){
  return {color,normal};
 }
 
-export function makeMarble(scene){
- const size=3072,tex=new DynamicTexture("Carrara marble tile atlas",{width:size,height:size},scene,true),c=tex.getContext();
+export function makeMarble(scene,size=3072){
+ const tex=new DynamicTexture("Carrara marble tile atlas",{width:size,height:size},scene,true),c=tex.getContext();
  const {rand,grid}=noise(91238);
  const nx=14,nz=20,tw=size/nx,th=size/nz;
  const cloud=grid(40),cloud2=grid(95),warp=grid(83),grain=grid(256);

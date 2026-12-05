@@ -1,4 +1,4 @@
-import {Texture,Color3,PBRMaterial} from "@babylonjs/core";
+import {Texture,Color3,PBRMaterial,StandardMaterial} from "@babylonjs/core";
 const base=import.meta.env.BASE_URL+"textures/polyhaven/";
 function load(scene,path,gamma){
  return new Promise((resolve,reject)=>{
@@ -23,11 +23,39 @@ function setMaps(material,maps,u,v,isFloor){
  if(isFloor){material.clearCoat.isEnabled=true;material.clearCoat.intensity=.20;material.clearCoat.roughness=.34}
  else{material.clearCoat.isEnabled=false;material.environmentIntensity=1.08}
 }
-export async function installPolyHaven(scene){
+export async function installPolyHaven(scene,{mobile=false}={}){
  const status={wall:false,floor:false};let manifest;
- try{const response=await fetch(base+"manifest.json");if(!response.ok)throw Error("No local texture manifest");manifest=await response.json()}catch(e){console.warn("Poly Haven local maps unavailable",e);return status}
+ try{const response=await fetch(base+"manifest.json",{cache:"no-cache",signal:AbortSignal.timeout?AbortSignal.timeout(12000):undefined});if(!response.ok)throw Error("No local texture manifest");manifest=await response.json()}catch(e){console.warn("Poly Haven local maps unavailable",e);return status}
  const apply=async key=>{
   const entry=manifest.assets?.[key];if(!entry)return;
+  if(mobile){
+   // Mobile path deliberately avoids concurrent normal/ORM uploads and HDR/PBR shaders.
+   if(!entry.mobileAlbedo)return;
+   let source;
+   try{
+    source=await load(scene,entry.mobileAlbedo,true);
+    const widths={"rear silk wall":[10,3],"side silk wall":[14,3],"entrance side wall":[3.2,3],"entrance lintel":[3.6,.5]};
+    const cache=new Map();
+    for(const mesh of scene.meshes){
+     const size=key==="floor"?(mesh.name==="marble floor"?[10,14]:null):widths[mesh.name];
+     if(!size||!(mesh.material instanceof StandardMaterial))continue;
+     const scale=key==="floor"?3:2,id=key+":"+size.join("x");
+     let mat=cache.get(id);
+     if(!mat){
+      mat=mesh.material.clone("Mobile Poly Haven "+id);const tex=source.clone();
+      tex.uScale=size[0]/scale;tex.vScale=size[1]/scale;tex.anisotropicFilteringLevel=4;
+      mat.diffuseTexture=tex;mat.diffuseColor=Color3.White();mat.bumpTexture=null;mat.emissiveTexture=null;
+      mat.emissiveColor=key==="floor"?new Color3(.05,.05,.05):new Color3(.13,.13,.13);
+      mat.specularColor=key==="floor"?new Color3(.23,.23,.23):new Color3(.035,.035,.035);
+      mat.specularPower=key==="floor"?96:48;cache.set(id,mat);
+     }
+     mesh.material=mat;
+    }
+    status[key]=cache.size>0;
+   }catch(e){console.warn("Mobile Poly Haven "+key+" unavailable",e)}
+   finally{source?.dispose()}
+   return;
+  }
   const results=await Promise.allSettled([load(scene,entry.albedo,true),load(scene,entry.normal,false),load(scene,entry.orm,false)]);
   const maps=results.filter(x=>x.status==="fulfilled").map(x=>x.value);
   if(maps.length!==3){maps.forEach(x=>x.dispose());console.warn("Poly Haven "+key+" incomplete; retaining existing material");return}
@@ -47,6 +75,6 @@ export async function installPolyHaven(scene){
    status[key]=true;console.info("Poly Haven applied:",entry.source);
   }catch(e){console.warn("Poly Haven "+key+" apply failed",e)}
  };
- await Promise.all([apply("wall"),apply("floor")]);
+ if(mobile){await apply("wall");await apply("floor")}else await Promise.all([apply("wall"),apply("floor")]);
  return status;
 }
