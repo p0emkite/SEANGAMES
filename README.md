@@ -59,3 +59,6 @@ Two compact modules, fifty lockers retained. All six cage faces have 2×2 openin
 ## v0.5.4
 
 Payment camera fits narrow mobile screens; nearby machines display a contextual E/payment prompt. Physics tests check credit accounting, compound bodies, actual chute awards and tray settling. Tests are part of the Cloudflare build; browser QA is still required.
+
+## v0.5.5
+Camera-relative requested side control convention, overhead view and faded lid, landing target, uniform cabinet scale with world-equivalent 9.81 m/s² gravity, fixed 120 Hz physics, bounded contact energy and recovery, ambientCG build-time surface maps, glass/acrylic material tuning and end-of-credit choice. Audio controller expects public/audio/down.mp3, up.mp3 and play2.mp3; source files must be placed in repository if missing. No actual payment. Browser/device validation required.

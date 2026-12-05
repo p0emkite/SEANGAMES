@@ -1,5 +1,6 @@
 import {MeshBuilder,Mesh,Vector3,TransformNode,StandardMaterial,Color3,DynamicTexture,VertexBuffer} from "@babylonjs/core";
 import {cageBars} from "./cage-geometry.js";
+import {cabinetScale} from "./play-view.js";
 export function createFactory(scene,{mobile=false,safe=false}={}){
  const mats=new Map(),labels=new Map(),parts=new Map();let unitBox=null,numberAtlas=null;
  function material(name,hex,alpha=1,glow=0){const key=name+hex+alpha+glow;if(mats.has(key))return mats.get(key);const m=new StandardMaterial(name,scene);m.diffuseColor=Color3.FromHexString(hex);const gloss=name==="metal"?.72:name.includes("cabinet")||name==="locker"?.27:name==="glass"?.65:name==="toy"?.06:.20;m.specularColor=new Color3(gloss,gloss,gloss);m.specularPower=name==="glass"?112:name==="metal"?90:52;m.alpha=alpha;if(alpha<1){m.backFaceCulling=false;m.separateCullingPass=true;}if(glow)m.emissiveColor=m.diffuseColor.scale(glow);mats.set(key,m);return m}
@@ -58,7 +59,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
   const pinkBody=material("locker cabinet","#d88db8"),body=material("locker pearl cabinet","#f1eef4"),liner=material("locker interior","#f5f3f8");
   const glassMat=material("locker glass","#e5f2f5",.07),neon=material("locker pink LED","#f77ad5",1,.75),green=material("control green LED","#84fbc6",1,.75);
   const blue=material("payment blue display","#2b4c70",1,.28),screen=material("payment screen","#333a46");
-  const cell=.29,base=.14,d=.456,bankW=4*cell,mainW=.84,gameBase=.795,gameTop=1.50,topH=.38,fullH=1.88;
+  const cell=.29,base=.14,d=.456,bankW=4*cell,mainW=.84,gameBase=.795,gameTop=gameBase+1.88*cabinetScale,topH=1.88-gameTop,fullH=1.88;
   function rootAt(name,x,zz=z){const root=new TransformNode(name,scene);root.position.set(x,0,zz);return root}
   const pedestal=rootAt("shared payment cabinet",center);
   box(pedestal,"shared pink body",mainW,gameBase,d,0,gameBase/2,0,pinkBody,true);
@@ -74,7 +75,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
   box(pedestal,"service keyway",.018,.025,.008,.35,.32,-d/2-.020,metal);
   box(pedestal,"shared header",mainW,.040,.025,0,gameBase-.020,-d/2-.008,pinkBody);
   for(const cab of [left,right]){
-   cab.root.position.y=gameBase;cab.root.scaling.set(.84/1.86,.705/1.88,.60);cab.height=gameTop;cab.compact=true;
+   cab.root.position.y=gameBase;cab.root.scaling.setAll(cabinetScale);cab.height=gameTop;cab.compact=true;
    // Retain both independently controllable modules, no full-size GLB overlay.
    box(cab.root,"green control LED",.91,.012,.014,0,.675,-.54,green);
   }

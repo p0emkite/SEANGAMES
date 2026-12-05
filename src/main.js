@@ -4,6 +4,9 @@ import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@b
 import {createFactory} from "./machines.js";
 import {createKeyGame} from "./key-game.js";
 import {createJoystick} from "./joystick.js";
+import {screenToCabinet} from "./play-view.js";
+import {installMachineTextures,refineGlass} from "./machine-surfaces.js";
+import {createPlayAudio} from "./play-audio.js";
 import {createRoom} from "./room.js";
 import {installPolyHaven} from "./polyhaven.js";
 import {setupGraphics,upgradeMaterials,installCabinetModels} from "./graphics.js";
@@ -43,7 +46,8 @@ async function init(){
  const zone=f.keyLockerZone(keyCabinets);
  machines.push(...zone.banks);
  machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
- const keyGame=createKeyGame(scene,f,machines,zone.cells);
+ const sound=createPlayAudio();
+ const keyGame=createKeyGame(scene,f,machines,zone.cells,{sound});
  for(const cab of keyCabinets)cab.root.metadata={...cab.root.metadata,gameplay:true};
  if(!mobile){upgradeMaterials(scene);await installCabinetModels(scene,machines);room.addShadows()}
  else{
@@ -63,6 +67,7 @@ async function init(){
   for(const mesh of scene.meshes)if(!mesh.checkCollisions&&mesh.name!=="door glass")mesh.isPickable=false;
  }
  let selected=null,near=null,saved=null,drag=null,lockFailed=false,paying=false,orbit=null;
+ refineGlass(scene,{mobile});
  const paymentAudio=new Audio(import.meta.env.BASE_URL+"audio/payment.mp3");paymentAudio.preload="auto";
  const keys=new Set(),coarse=mobile,joystick=createJoystick(canvas);
  const locked=()=>document.pointerLockElement===canvas;
@@ -73,32 +78,37 @@ async function init(){
  function syncUI(){
   document.body.classList.toggle("fps-locked",locked());
   $("inspect").hidden=!near||!!selected||(!coarse&&!locked());
-  $("exit").hidden=!selected;
+  $("exit").hidden=!selected;$("top-view").hidden=!orbit;
  }
  function requestLock(){if(coarse||selected||locked())return;try{const p=canvas.requestPointerLock();if(p&&typeof p.catch==="function")p.catch(()=>{lockFailed=true})}catch(e){lockFailed=true}}
  document.addEventListener("pointerlockchange",()=>{if(!locked())stop();else lockFailed=false;syncUI()});
  document.addEventListener("pointerlockerror",()=>{lockFailed=true});
  document.addEventListener("mousemove",e=>{if(locked()&&!selected)rotate(e.movementX,e.movementY)});
+ function restoreRoof(){if(orbit?.roof)for(const [mesh,material,visibility] of orbit.roof){mesh.material=material;mesh.visibility=visibility}}
  function setOrbit(){
   if(!orbit)return;
   const {target,azimuth,elevation,radius}=orbit,c=Math.cos(elevation);
   camera.position.set(target.x+Math.sin(azimuth)*c*radius,target.y+Math.sin(elevation)*radius,target.z-Math.cos(azimuth)*c*radius);camera.setTarget(target);
+  const top=Math.max(0,Math.min(1,(elevation-.65)/.45));
+  for(const [mesh,material,visibility] of orbit.roof){mesh.visibility=visibility*(1-.88*top);if(mesh.material!==material)mesh.material=material}
  }
  function fitGame(){
   const aspect=Math.max(.4,canvas.clientWidth/Math.max(1,canvas.clientHeight));
-  const halfH=.22,halfW=.23,vertical=Math.max(halfH,halfW/aspect);
+  const halfH=.29,halfW=.23,vertical=Math.max(halfH,halfW/aspect);
   return Math.max(.39,vertical/Math.tan(.90/2)*1.14);
  }
  function startGame(){
-  paying=false;$("payment-menu").hidden=true;camera.layerMask=0x10000000;
+  paying=false;$("payment-menu").hidden=true;$("credit-end").hidden=true;camera.layerMask=0x10000000;camera.checkCollisions=false;
   // A dedicated camera layer displays only the selected machine, not surrounding lockers or room.
   for(const mesh of selected.root.getChildMeshes())mesh.layerMask|=0x10000000;
-  const target=selected.root.position.clone();target.y+=.455;
-  camera.fov=.90;orbit={target,azimuth:0,elevation:.24,radius:fitGame()};setOrbit();
-  keyGame.enter(selected);syncUI();
+  const target=selected.root.position.clone();target.y+=.49;
+  const roof=selected.root.getChildMeshes().filter(m=>["top","header lower trim","KEY BOX"].includes(m.name)).map(m=>[m,m.material,m.visibility]);
+  camera.fov=.90;orbit={target,azimuth:0,elevation:.24,radius:fitGame(),roof};setOrbit();
+  keyGame.enter(selected);sound.enter();syncUI();
  }
  function showPayment(){
-  paying=true;orbit=null;
+  restoreRoof();if(orbit&&selected)for(const mesh of selected.root.getChildMeshes())mesh.layerMask&=~0x10000000;
+  paying=true;orbit=null;camera.layerMask=saved.layerMask;$("credit-end").hidden=true;keyGame.leave();camera.checkCollisions=false;
   const screen=zone.paymentScreen;screen.computeWorldMatrix(true);
   const target=screen.getAbsolutePosition().clone();
   const aspect=Math.max(.3,canvas.clientWidth/Math.max(1,canvas.clientHeight));
@@ -132,11 +142,14 @@ async function init(){
  };
  function leave(){
   if(!selected||!keyGame.leave())return;
-  if(orbit)for(const mesh of selected.root.getChildMeshes())mesh.layerMask&=~0x10000000;
-  paying=false;orbit=null;$("payment-menu").hidden=true;selected=null;
+  restoreRoof();sound.leave();if(orbit)for(const mesh of selected.root.getChildMeshes())mesh.layerMask&=~0x10000000;
+  paying=false;orbit=null;$("payment-menu").hidden=true;$("credit-end").hidden=true;selected=null;camera.checkCollisions=true;
   camera.layerMask=saved.layerMask;camera.position.copyFrom(saved.position);camera.rotation.copyFrom(saved.rotation);camera.fov=saved.fov;stop();syncUI();canvas.focus()
  }
  $("inspect").onclick=interact;$("exit").onclick=leave;
+ $("buy-more").onclick=()=>{if(orbit&&!keyGame.busy()){stop();showPayment()}};
+ $("quit-play").onclick=leave;
+ $("top-view").onclick=()=>{if(orbit){orbit.elevation=orbit.elevation>1.3?.24:1.553;setOrbit()}};
  const movement=new Set(["KeyW","KeyA","KeyS","KeyD","ArrowUp","ArrowDown","ArrowLeft","ArrowRight","ShiftLeft","ShiftRight"]);
  window.addEventListener("keydown",e=>{
   if(e.code==="Escape"&&selected){leave();return}
@@ -146,7 +159,7 @@ async function init(){
  });
  window.addEventListener("keyup",e=>keys.delete(e.code));window.addEventListener("blur",stop);document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
  canvas.addEventListener("pointerdown",e=>{
-  if(paying)return;
+  if(paying||!$("credit-end").hidden)return;
   if(coarse){
    if(selected&&!orbit)return;e.preventDefault();const rect=canvas.getBoundingClientRect();
    if(e.clientX<rect.left+rect.width*.52){joystick.begin(e);return}
@@ -161,7 +174,7 @@ async function init(){
  canvas.addEventListener("pointermove",e=>{
   if(joystick.move(e))return;if(drag?.id!==e.pointerId)return;
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
-  if(orbit){orbit.azimuth=Math.max(-1.35,Math.min(1.35,orbit.azimuth-dx*.007));orbit.elevation=Math.max(-.22,Math.min(.94,orbit.elevation+dy*.006));setOrbit()}
+  if(orbit){orbit.azimuth=Math.max(-Math.PI/2,Math.min(Math.PI/2,orbit.azimuth-dx*.007));orbit.elevation=Math.max(-.10,Math.min(1.553,orbit.elevation+dy*.006));setOrbit()}
   else if(!selected)rotate(dx*1.45,dy*1.45);
   drag.x=e.clientX;drag.y=e.clientY
  });
@@ -173,7 +186,8 @@ async function init(){
   let x=Number(right)-Number(left)+joystick.x,z=Number(up)-Number(down)-joystick.y;
   const len=Math.hypot(x,z);if(len>1){x/=len;z/=len}
   if(paying){positionPayment();return}
-  keyGame.update(dt,x,z);
+  if(orbit){const input=screenToCabinet(x,z,orbit.azimuth);keyGame.update(dt,input.x,input.z);$("credit-end").hidden=!(keyGame.credits(selected)===0&&!keyGame.busy());}
+  else keyGame.update(dt,x,z);
   if(selected)return;
   camera.position.y=1.62;camera.rotation.x=Math.max(-pitch,Math.min(pitch,camera.rotation.x));
   const front=new Vector3(Math.sin(camera.rotation.y),0,Math.cos(camera.rotation.y)),side=new Vector3(Math.cos(camera.rotation.y),0,-Math.sin(camera.rotation.y));
@@ -197,9 +211,10 @@ async function init(){
  let frames=0,optionalStarted=false,renderFailed=false;
  function startOptional(){
   if(optionalStarted)return;optionalStarted=true;
+  if(!safe)installMachineTextures(scene,{mobile}).catch(console.warn);
   if(!safe)installPolyHaven(scene,{mobile}).then(status=>{document.documentElement.dataset.polyhavenWall=status.wall?"loaded":"fallback";document.documentElement.dataset.polyhavenFloor=status.floor?"loaded":"fallback";console.info("Poly Haven surfaces",status)}).catch(console.warn);
   // No physical game is active yet; mobile does not allocate a Havok world.
-  if(!mobile)Promise.all([import("@babylonjs/havok"),import("@babylonjs/core")]).then(async ([hk,core])=>{const physics=await hk.default();scene.enablePhysics(new Vector3(0,-9.81,0),new core.HavokPlugin(true,physics))}).catch(e=>console.warn("Optional Havok unavailable",e));
+  // Cannon-es owns the claw simulation; do not allocate an unused Havok world.
  }
  engine.runRenderLoop(()=>{
   if(renderFailed||document.hidden||document.documentElement.dataset.renderState==="context-lost")return;
