@@ -142,7 +142,7 @@ async function init(){
  function fitReward(){if(!rewardView)return;const {target,radius}=rewardView;camera.fov=.65;const distance=rewardDistance(radius,canvas.clientWidth/Math.max(1,canvas.clientHeight),camera.fov);camera.position.copyFrom(target.add(new Vector3(0,.025,-distance)));camera.setTarget(target)}
  function finishReward(){if(!rewardView)return;for(const [m,mask] of rewardView.meshes)m.layerMask=mask;camera.layerMask=rewardView.mask;scene.clearColor=rewardView.clear;camera.position.copyFrom(rewardView.position);camera.rotation.copyFrom(rewardView.rotation);camera.fov=rewardView.fov;rewardView=null;leave();requestLock()}
  const lockerAdmin=installLockerAdmin(scene,zone.cells);
- const operator=installOperatorPanel(keyGame,{lockerAdmin,getLockerTarget:()=>getTarget()?.cell,canOpen:()=>!selected,onOpen:()=>{operatorOpen=true;stop();if(locked())document.exitPointerLock();syncUI()},onClose:()=>{operatorOpen=false;syncUI();canvas.focus()}});
+ const operator=installOperatorPanel(keyGame,{lockerAdmin,getLockerTarget:()=>selected?null:getTarget()?.cell,canOpen:()=>!selected||!!orbit&&!paying&&!keyGame.busy(),onOpen:()=>{operatorOpen=true;$("operator-backdrop").hidden=false;stop();if(locked())document.exitPointerLock();syncUI()},onClose:()=>{operatorOpen=false;$("operator-backdrop").hidden=true;syncUI();canvas.focus()}});
  function interact(){
   if(operatorOpen)return;if(selected){leave();return}updatePrompt();if(!near)return;
   const cell=nearCell;selected=near;saved={position:camera.position.clone(),rotation:camera.rotation.clone(),fov:camera.fov,layerMask:camera.layerMask};stop();if(locked())document.exitPointerLock();

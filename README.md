@@ -152,3 +152,5 @@ Locker prize GLB integration: place the user-provided `SEAN_GAMES_shisa_plush_v2
 
 ## v0.7.6
 Claw rests above chute initially and after every draw. Removed perfect-grip immunity, maintaining physical contact selection and smooth zone release; pity unchanged. Operator entry enabled for every visitor during development; no authentication. Numbered locker prize editor opens automatically when viewing a locker and opening admin, or via tab. Upload self-contained GLB up to 20 MB; local IndexedDB persistence and immediate mesh swap after successful validation and save. Existing prize retained on load/save failure; opened lockers cannot be edited until a new session. Local changes are not global deployments. Browser visual and storage tests pending.
+
+Validation: 31 selected engine, zone, geometry, GLB validation and fitting tests passed in the isolated runtime with Cannon-es 0.20.0. Admin panel available from exploration and idle crane play, blocked during an active draw or reward/payment sequence. Full production build and real-browser import/IndexedDB rendering not yet verified.
