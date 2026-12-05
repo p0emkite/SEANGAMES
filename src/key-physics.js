@@ -1,5 +1,6 @@
 import {World,Body,Box,Sphere,Vec3,SAPBroadphase,Material,ContactMaterial,PointToPointConstraint} from "cannon-es";
-import {curve,fingerPoint,openAngle,closedAngle} from "./claw-geometry.js";
+import {curve,fingerPoint,fingerPointAt,openAngle,closedAngle} from "./claw-geometry.js";
+import {scanFinger,graspBudget} from "./grasp-model.js";
 import {cabinetScale} from "./play-view.js";
 import {cageBars,cageScale,chute,home,bounds,guards,tray,eraserSpec,keySpecs,cageMass} from "./cage-geometry.js";
 export {chute,home,bounds};
@@ -14,7 +15,7 @@ function railShape(w,h,d){return shapeFilter(new Box(vec(w/2,h/2,d/2)),LATTICE,F
 export const packages=[{count:1,price:1000},{count:3,price:3000},{count:6,price:5000},{count:12,price:10000}];
 export function purchase(s,count){if(!packages.some(p=>p.count===count))return false;s.credits+=count;return true}
 export function makePhysics(numbers){
- const world=new World({gravity:vec(0,-9.81/cabinetScale,0),allowSleep:true});world.broadphase=new SAPBroadphase(world);world.solver.iterations=30;world.solver.tolerance=.0005;world.defaultContactMaterial.friction=.43;world.defaultContactMaterial.restitution=.008;world.defaultContactMaterial.contactEquationStiffness=2e5;world.defaultContactMaterial.contactEquationRelaxation=8;world.defaultContactMaterial.frictionEquationStiffness=1e5;world.defaultContactMaterial.frictionEquationRelaxation=6;
+ const world=new World({gravity:vec(0,-9.81/cabinetScale,0),allowSleep:true});world.broadphase=new SAPBroadphase(world);world.solver.iterations=24;world.narrowphase.enableFrictionReduction=true;world.solver.tolerance=.0005;world.defaultContactMaterial.friction=.43;world.defaultContactMaterial.restitution=.008;world.defaultContactMaterial.contactEquationStiffness=2e5;world.defaultContactMaterial.contactEquationRelaxation=8;world.defaultContactMaterial.frictionEquationStiffness=1e5;world.defaultContactMaterial.frictionEquationRelaxation=6;
  const plastic=new Material("plastic"),steel=new Material("steel"),deck=new Material("deck");
  world.addContactMaterial(new ContactMaterial(plastic,plastic,{friction:.35,restitution:0,contactEquationStiffness:3e5,contactEquationRelaxation:6}));
  world.addContactMaterial(new ContactMaterial(plastic,deck,{friction:.48,restitution:0,contactEquationStiffness:3e5,contactEquationRelaxation:6}));
@@ -24,24 +25,24 @@ export function makePhysics(numbers){
  const cages=numbers.map((number,i)=>{
   const row=Math.floor(i/5)%4,col=i%5,stack=i>=20;
   const x=(col-2)*.137+(stack?.008:0),z=-.065+row*.104+(stack?.006:0);
-  const b=new Body({mass:cageMass(number),material:plastic,collisionFilterGroup:BULK|LATTICE,collisionFilterMask:BULK|FINGER,position:vec(x,.755+(stack?.077:0),z),linearDamping:.22,angularDamping:.62,allowSleep:true,sleepSpeedLimit:.12,sleepTimeLimit:.45});
+  const b=new Body({mass:cageMass(number),material:plastic,collisionFilterGroup:BULK|LATTICE,collisionFilterMask:BULK|FINGER,position:vec(x,.755+(stack?.077:0),z),linearDamping:.24,angularDamping:.65,allowSleep:true,sleepSpeedLimit:.09,sleepTimeLimit:.55});
   b.quaternion.setFromEuler(stack?.13:0,(i%5-2)*.14,stack?.16:0);
   // Each plastic bar is an actual collider; the eraser and attached metal key have separate shapes.
   b.addShape(shapeFilter(new Box(vec(.0315,.0315,.0315)),BULK,BULK));
   for(const [w,h,d,x,y,z] of bars)b.addShape(railShape(w,h,d),vec(x,y,z));
-  for(const [w,h,d,x,y,z] of keySpecs)b.addShape(shapeFilter(new Box(vec(w*cageScale/2,h*cageScale/2,d*cageScale/2)),BULK,BULK|FINGER),vec(x*cageScale,y*cageScale,z*cageScale));
+  for(const [w,h,d,x,y,z] of keySpecs)b.addShape(shapeFilter(new Box(vec(w*cageScale/2,h*cageScale/2,d*cageScale/2)),LATTICE,FINGER),vec(x*cageScale,y*cageScale,z*cageScale));
   const [ew,eh,ed,ex,ey,ez]=eraserSpec.map(v=>v*cageScale);
   b.addShape(railShape(ew,eh,ed),vec(ex,ey,ez));
-  world.addBody(b);return {number,body:b,active:true,lastSafe:b.position.clone(),lastRotation:b.quaternion.clone(),quiet:0};
+  world.addBody(b);return {number,body:b,active:true,lastSafe:b.position.clone(),lastRotation:b.quaternion.clone(),quiet:0,restPosition:b.position.clone(),restRotation:b.quaternion.clone()};
  });
  const fingers=Array.from({length:3},(_,i)=>Array.from({length:curve.length-2},(_,j)=>{const b=new Body({mass:0,type:Body.KINEMATIC,material:steel,shape:shapeFilter(new Sphere(.0036),FINGER,BULK|LATTICE),collisionFilterGroup:FINGER,collisionFilterMask:BULK|LATTICE});world.addBody(b);return b}));
- const s={world,cages,fingers,phase:"idle",time:0,x:home.x,y:home.y,z:home.z,grip:0,credits:0,won:[],notice:"",hook:null,attempts:0,accumulator:0,gripTried:false,angles:[openAngle,openAngle,openAngle],contacts:[],settled:false,quietTime:0,anchors:[],stats:{hooks:0,peakLift:0,slips:0}};
+ const s={world,cages,fingers,phase:"idle",time:0,x:home.x,y:home.y,z:home.z,grip:0,credits:0,won:[],notice:"",hook:null,attempts:0,accumulator:0,gripTried:false,angles:[openAngle,openAngle,openAngle],contacts:[],settled:false,quietTime:0,anchors:[],stats:{hooks:0,peakLift:0,slips:0,graspCounts:[0,0,0,0]},fingerContacts:[]};
  // Only the active cabinet runs full simulation; initial settling is performed on entry.
  moveFingers(s,1/120,true);return s;
 }
 export function fingerTip(s,i){return vec(...fingerPoint(s,i,curve.length-1))}
 function moveFingers(s,dt,instant=false){
- const active=["descend","grip","lift","transfer","release"].includes(s.phase);
+ const active=["descend","lift","transfer"].includes(s.phase);
  for(let i=0;i<3;i++)for(let j=0;j<s.fingers[i].length;j++){
   const b=s.fingers[i][j],target=vec(...fingerPoint(s,i,j+2));
   if(instant||!active){b.position.copy(target);b.velocity.setZero()}else{
@@ -56,83 +57,70 @@ export function start(s){
  if(s.phase!=="idle"||s.credits<=0||!s.cages.some(c=>c.active))return false;
  s.credits--;s.attempts++;s.gripTried=false;s.contacts=[];s.angles.fill(openAngle);s.notice="";s.fromX=s.x;s.fromZ=s.z;s.phase="descend";s.time=0;
  let top=.747;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.075)top=Math.max(top,p.y+.030)}
- s.grabY=clamp(top+.052,.80,1.15);s.quietTime=0;s.settled=false;return true;
+ s.grabY=clamp(top+.038,.78,1.15);s.quietTime=0;s.settled=false;s.fingerContacts=[];
+ for(const c of s.cages)if(c.active&&Math.hypot(c.body.position.x-s.x,c.body.position.z-s.z)<.16)c.body.wakeUp();return true;
 }
 function next(s,p){s.phase=p;s.time=0}
+const probeRails=[...bars,eraserSpec.map(v=>v*cageScale)];
 function unhook(s){
  if(!s.hook)return;
+ const body=s.hook.c.body;body.collisionFilterMask=BULK|FINGER;
  for(const {anchor,constraint} of s.anchors){s.world.removeConstraint(constraint);s.world.removeBody(anchor)}
  s.anchors=[];s.hook=null;
 }
-function contactCandidates(s){
+function closeFingers(s,desired){
  const candidates=[];
- for(let i=0;i<3;i++)for(const c of s.cages){
-  if(!c.active||Math.hypot(c.body.position.x-s.x,c.body.position.z-s.z)>.13||Math.abs(c.body.position.y-s.y)>.18)continue;
-  let best=null;
-  for(let j=3;j<curve.length;j++){
-   const tip=vec(...fingerPoint(s,i,j)),local=c.body.pointToLocalFrame(tip);
-   for(const [w,h,d,x,y,z] of bars){
-    const q=vec(clamp(local.x,x-w/2,x+w/2),clamp(local.y,y-h/2,y+h/2),clamp(local.z,z-d/2,z+d/2));
-    const dist=q.distanceTo(local);if(dist>.009)continue;
-    const point=c.body.pointToWorldFrame(q),dy=point.y-tip.y;
-    // Horizontal rails that can sit on the inner hook, not arbitrary proximity to a vertical bar.
-    const axis=w>h&&w>d?vec(1,0,0):d>h&&d>w?vec(0,0,1):vec(0,1,0);
-    const railDirection=c.body.quaternion.vmult(axis);
-    const under=dy>=-.002&&dy<.010&&Math.abs(railDirection.y)<.78;
-    // Opposing lateral contacts may hold by friction even without an undercut.
-    const radial=vec(Math.cos(i*2*Math.PI/3),0,-Math.sin(i*2*Math.PI/3));
-    const lateral=point.vsub(tip).dot(radial)<.003;
-    if(!under&&!lateral)continue;
-    const score=dist+(under?0:.004);
-    if(!best||score<best.score)best={c,i,j,p:q,dist,score,under,lateral};
-   }
+ for(let i=0;i<3;i++){
+  let first=null;
+  for(const c of s.cages){
+   if(!c.active||Math.hypot(c.body.position.x-s.x,c.body.position.z-s.z)>.12||Math.abs(c.body.position.y-s.y)>.17)continue;
+   const b=c.body;
+   const hit=scanFinger(s,i,desired,probeRails,v=>{const p=b.pointToLocalFrame(vec(...v));return [p.x,p.y,p.z]},v=>{const p=b.pointToWorldFrame(vec(...v));return [p.x,p.y,p.z]});
+   if(hit&&(!first||hit.angle>first.angle+.001||(Math.abs(hit.angle-first.angle)<.001&&hit.score<first.score)))first={...hit,c,p:vec(...hit.p)};
   }
-  if(best)candidates.push(best);
+  s.angles[i]=first?first.angle:desired;
+  if(first)candidates.push(first);
  }
- return candidates;
+ s.fingerContacts=candidates;
+ for(const hit of candidates){
+  const b=hit.c.body,a=hit.i*Math.PI*2/3,point=b.pointToWorldFrame(hit.p);
+  const pressure=Math.min(.045,Math.max(0,hit.angle-desired)*.16);
+  if(pressure>.004){b.wakeUp();b.applyForce(vec(-Math.cos(a)*pressure,0,Math.sin(a)*pressure),point.vsub(b.position))}
+ }
 }
-function attach(s,hits){
+function attach(s,hits,quality){
  const c=hits[0].c,body=c.body;
- const supports=hits.length,weight=body.mass*9.81/cabinetScale;
- // Force in cabinet coordinates, with a real motor budget shared across the active contacts.
- const budget=hits.some(h=>h.under)?Math.min(.95,weight*2.5):Math.min(.65,weight*1.65);
- s.hook={c,hits,budget,overload:0,startY:body.position.y};
+ s.hook={c,hits,budget:quality.force,overload:0,startY:body.position.y};
+ body.collisionFilterMask=BULK;
  for(const hit of hits){
-  const tip=vec(...fingerPoint(s,hit.i,hit.j)),point=body.pointToWorldFrame(hit.p);
+  const tip=vec(...fingerPointAt(s,hit.i,hit.j)),point=body.pointToWorldFrame(hit.p);
   const anchor=new Body({mass:0,type:Body.KINEMATIC,collisionFilterGroup:0,collisionFilterMask:0,position:point});
   s.world.addBody(anchor);
-  const constraint=new PointToPointConstraint(body,hit.p,anchor,vec(),budget/supports);
+  const constraint=new PointToPointConstraint(body,hit.p,anchor,vec(),quality.force/hits.length);
   constraint.collideConnected=false;
-  for(const eq of constraint.equations)eq.setSpookParams(18000,5,1/120);
+  for(const eq of constraint.equations)eq.setSpookParams(14000,6,1/120);
   s.world.addConstraint(constraint);s.anchors.push({anchor,constraint,hit,offset:point.vsub(tip)});
  }
- body.wakeUp();s.stats.hooks++;
+ body.wakeUp();s.stats.hooks++;s.stats.graspCounts[hits.length]++;
 }
-function tryHook(s){
- if(s.hook)return;
- const candidates=contactCandidates(s),groups=new Map();
- for(const hit of candidates){const list=groups.get(hit.c)||[];list.push(hit);groups.set(hit.c,list)}
- const valid=[...groups.values()].filter(h=>h.some(x=>x.under)||h.filter(x=>x.lateral).length>=2);
- valid.sort((a,b)=>(b.length-a.length)||(a[0].score-b[0].score));
- if(!valid.length)return;
- const hits=valid[0].sort((a,b)=>a.score-b.score);
- // One hook may suspend a cage; a second contact on that cage resists rotation.
- const primary=hits.find(h=>h.under)||hits[0];
- const other=hits.find(h=>h.i!==primary.i);
- attach(s,other?[primary,other]:[primary]);
+function finishGrip(s){
+ const groups=new Map();
+ for(const hit of s.fingerContacts){const list=groups.get(hit.c)||[];list.push(hit);groups.set(hit.c,list)}
+ const valid=[...groups.values()].map(hits=>({hits,quality:graspBudget(hits,hits[0].c.body.mass,9.81/cabinetScale)})).filter(q=>q.quality.valid);
+ valid.sort((a,b)=>b.hits.length-a.hits.length||b.quality.capacity-a.quality.capacity);
+ if(valid.length)attach(s,valid[0].hits,valid[0].quality);
 }
 function updateGrip(s,dt){
  const h=s.hook;if(!h)return;
  let maxError=0;
  for(const {anchor,hit,offset} of s.anchors){
-  const target=vec(...fingerPoint(s,hit.i,hit.j)).vadd(offset);
+  const target=vec(...fingerPointAt(s,hit.i,hit.j)).vadd(offset);
   target.vsub(anchor.position,anchor.velocity);anchor.velocity.scale(1/dt,anchor.velocity);
   const point=h.c.body.pointToWorldFrame(hit.p);
   maxError=Math.max(maxError,point.distanceTo(target));
  }
- // A snag releases only after sustained displacement against the limited drive.
- h.overload=maxError>.030?h.overload+dt:Math.max(0,h.overload-dt*2);
- if(h.overload>.16||maxError>.065){unhook(s);s.gripTried=true;s.stats.slips++;s.notice="망이 미끄러졌어요.";return}
+ h.overload=maxError>.018?h.overload+dt:Math.max(0,h.overload-dt*2);
+ if(h.overload>.20||maxError>.045){unhook(s);s.stats.slips++;s.notice="망이 미끄러졌어요.";return}
  s.stats.peakLift=Math.max(s.stats.peakLift,h.c.body.position.y-h.startY);
  h.c.body.wakeUp();
 }
@@ -141,12 +129,13 @@ function substep(s,dt){
 if(s.phase==="idle"&&s.settled)return;
  s.time+=dt;const t=d=>Math.min(1,s.time/d);
  if(s.phase==="descend"){s.y=mix(home.y,s.grabY,smooth(t(.85)));s.grip=0;if(t(.85)===1)next(s,"grip")}
- else if(s.phase==="grip"){s.grip=t(.5);for(let i=0;i<3;i++){const target=openAngle+(closedAngle-openAngle)*s.grip;if(!s.hook||!s.hook.hits.some(h=>h.i===i))s.angles[i]=target;}if(!s.gripTried&&s.grip>.20)tryHook(s);if(t(.5)===1){s.gripTried=true;next(s,"lift")}}
+ else if(s.phase==="grip"){s.grip=smooth(t(.64));closeFingers(s,openAngle+(closedAngle-openAngle)*s.grip);if(t(.78)===1){finishGrip(s);next(s,"lift")}}
  else if(s.phase==="lift"){s.y=mix(s.grabY,home.y,smooth(t(1.45)));if(t(1.45)===1)next(s,"transfer")}
  else if(s.phase==="transfer"){s.x=mix(s.fromX,chute.x,smooth(t(1.10)));s.z=mix(s.fromZ,chute.z,smooth(t(1.10)));if(t(1.10)===1)next(s,"release")}
  else if(s.phase==="release"){if(s.time<.16){s.grip=1}else{if(s.hook)unhook(s);s.grip=1-Math.min(1,(s.time-.16)/.30);s.angles.fill(openAngle+(closedAngle-openAngle)*s.grip)}if(t(1.20)===1)next(s,"return")}
  else if(s.phase==="return"){s.x=mix(chute.x,home.x,t(.75));s.z=mix(chute.z,home.z,t(.75));if(t(.75)===1){s.angles.fill(openAngle);if(!s.notice)s.notice="아쉽게 놓쳤어요.";next(s,"idle")}}
  moveFingers(s,dt);updateGrip(s,dt);s.world.step(dt);
+ const supported=new Set();for(const eq of s.world.contacts){if(eq.ni.y<-.5)supported.add(eq.bi);if(eq.ni.y>.5)supported.add(eq.bj)}
  // Remove numerical energy spikes from compound contacts, not ordinary gravity-driven motion.
  for(const c of s.cages){if(!c.active)continue;const b=c.body,v=b.velocity,w=b.angularVelocity;if(v.length()>5)v.scale(5/v.length(),v);if(w.length()>25)w.scale(25/w.length(),w)}
  for(const c of s.cages){if(!c.active)continue;const p=c.body.position;
@@ -159,18 +148,15 @@ if(s.phase==="idle"&&s.settled)return;
    if(s.hook?.c===c)unhook(s);body.position.copy(c.lastSafe);body.quaternion.copy(c.lastRotation);body.velocity.setZero();body.angularVelocity.setZero();body.aabbNeedsUpdate=true;body.wakeUp();
   }else{
    const speed=body.velocity.length(),spin=body.angularVelocity.length();
-   if(p.y>.72&&p.y<.96&&speed<.08&&spin<.30&&s.hook?.c!==c){
-    c.lastSafe.copy(p);c.lastRotation.copy(body.quaternion);c.quiet+=dt;
-    if(c.quiet>.55&&s.phase==="idle")body.sleep();
-   }else c.quiet=0;
+   const stable=body.position.distanceTo(c.restPosition)<.0025&&Math.abs(body.quaternion.x*c.restRotation.x+body.quaternion.y*c.restRotation.y+body.quaternion.z*c.restRotation.z+body.quaternion.w*c.restRotation.w)>.9985;
+   if(s.hook?.c!==c&&supported.has(body)&&stable&&speed<.15&&spin<.65){
+    c.quiet+=dt;
+    if(c.quiet>.50){c.lastSafe.copy(p);c.lastRotation.copy(body.quaternion);body.sleep()}
+   }else if(body.sleepState!==Body.SLEEPING){c.quiet=0;c.restPosition.copy(p);c.restRotation.copy(body.quaternion)}
   }
  }
- if(s.phase==="idle"){
-  const active=s.cages.filter(c=>c.active);
-  const allQuiet=active.every(c=>c.body.sleepState===Body.SLEEPING||(c.body.position.y>.72&&c.body.position.y<1.0&&c.body.velocity.length()<.08&&c.body.angularVelocity.length()<.30));
-  s.quietTime=allQuiet?s.quietTime+dt:0;
-  if(s.quietTime>.65){for(const c of active)c.body.sleep();s.settled=true}
- }else{s.quietTime=0;s.settled=false}
+ if(s.phase==="idle")s.settled=s.cages.every(c=>!c.active||c.body.sleepState===Body.SLEEPING);
+ else s.settled=false;
 }
 
 // Fixed 120 Hz substeps synchronize kinematic fingers with each physics solve.

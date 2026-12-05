@@ -11,3 +11,5 @@ test("articulated three fingers have multiple physical contact points",()=>{cons
 
 test("idle pile remains stationary after settling",()=>{const s=makePhysics([1,2,3]);for(let i=0;i<360;i++)step(s,1/60);const poses=s.cages.map(c=>c.body.position.clone());for(let i=0;i<120;i++)step(s,1/60);for(let i=0;i<poses.length;i++)assert.ok(poses[i].distanceTo(s.cages[i].body.position)<.008)});
 test("separate contact layers let fingers enter the lattice without striking the solid proxy",()=>{const s=makePhysics([1]);const b=s.cages[0].body,tip=s.fingers[0][0].shapes[0];assert.equal(b.shapes[0].collisionFilterMask&tip.collisionFilterGroup,0);assert.ok(b.shapes[1].collisionFilterMask&tip.collisionFilterGroup)});
+
+test("key collisions do not duplicate bulk cage contacts",()=>{const s=makePhysics([1]);assert.equal(s.cages[0].body.shapes[25].collisionFilterMask,2)});
