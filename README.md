@@ -146,3 +146,6 @@ Validation: five prior simplified operator/cabinet tests plus four new zone-rela
 
 ## v0.7.4
 Inset opaque dark chute lining, eliminating coplanar pink shell faces and redundant bottom mesh. Secure insertion now demands 14/9/7 mm model-space penetration for 1/2/3 fingers, <=2 mm contact distance, 240 ms sustained stability and live aperture revalidation; immunity revoked if no longer secure. Drop zone activates on first entry, without a dwell that skipped short cells, and releases earlier during continuous opening. Existing force and pity configuration preserved. Thresholds are calibrated model units, not measured hardware dimensions.
+
+## v0.7.5
+Locker prize GLB integration: place the user-provided `SEAN_GAMES_shisa_plush_v2(1).glb` at `public/models/shisa-plush.glb` (SHA-256 `72fdf37bd6da107cd57033c260dfc3ab02a12964ff66362a870063d9f7514e6e`). Loads once and clones for all 50 locker cells, retaining independent reward visibility and shared geometry/materials. Fit uses actual model bounds, shelf clearance and a centered rotation pivot. The user-provided binary is not included in this code commit; missing asset falls back to original prizes. Other crane machines and kuji remain unchanged. Browser validation pending.

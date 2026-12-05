@@ -3,6 +3,7 @@ import {version} from "../package.json";
 import {createUpdateMonitor} from "./updates.js";
 import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
+import {installLockerPrizes} from "./locker-prizes.js";
 import {viewedTarget,actionForTarget,rewardDistance,eyeHeight} from "./interaction.js";
 import {installOperatorPanel} from "./operator-panel.js";
 import {keyCabinetHeight,gantryLowering} from "./cage-geometry.js";
@@ -49,6 +50,7 @@ async function init(){
  const machines=specs.map(f.machine);
  const keyCabinets=machines.filter(m=>m.type==="key");
  const zone=f.keyLockerZone(keyCabinets);
+ await installLockerPrizes(scene,zone.cells);
  machines.push(...zone.banks);
  machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
  const targets=machines.flatMap(m=>{if(m.type==="locker")return m.cells.map(cell=>({machine:m,cell,center:cell.viewCenter.asArray(),normal:[0,0,-1],width:cell.viewWidth,height:cell.viewHeight}));const s=m.root.scaling.x,h=m.type==="mini"?1.48:m.type==="kuji"?1.92:m.type==="key"?keyCabinetHeight:1.88,w=m.type==="mini"?.65:m.type==="kuji"?2.08:.93;const pos=m.root.position.add(m.front.scale((m.type==="kuji"?.41:.38)*s));pos.y=m.root.position.y+h*s/2;return [{machine:m,center:pos.asArray(),normal:m.front.asArray(),width:w*s,height:h*s}]});

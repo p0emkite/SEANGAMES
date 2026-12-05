@@ -111,7 +111,7 @@ export function createFactory(scene,{mobile=false,safe=false}={}){
    box(door,"lock cylinder",.029,.029,.014,dw-.028,0,-.016,metal);
    box(door,"keyway",.004,.012,.004,dw-.028,0,-.025,dark);
    label(door,String(n).padStart(2,"0"),.059,.027,.046,dh/2-.027,-.019,"#f7eaf2","#593d5c");
-   const record={number:n,door,prize,viewCenter:root.position.add(new Vector3(x,y,front)),viewWidth:dw,viewHeight:dh,lockPosition:new Vector3(dw-.028,0,-.025),rewardName:n%3===0||n===25||n===50?"선물 박스":"캐릭터 인형",open:false,taken:false,openTime:0};cells.push(record);return record;
+   const record={number:n,door,prize,prizeWidth:w,prizeHeight:h,viewCenter:root.position.add(new Vector3(x,y,front)),viewWidth:dw,viewHeight:dh,lockPosition:new Vector3(dw-.028,0,-.025),rewardName:n%3===0||n===25||n===50?"선물 박스":"캐릭터 인형",open:false,taken:false,openTime:0};cells.push(record);return record;
   }
   function bank(sign,first){
    const x=center+sign*(mainW/2+bankW/2+.006),root=rootAt(sign<0?"left gift lockers":"right gift lockers",x),records=[];

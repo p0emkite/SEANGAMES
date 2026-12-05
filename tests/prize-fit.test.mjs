@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import {fitPlush} from "../src/prize-fit.js";
+test("supplied plush fits small and large lockers with centered pivot and clearance",()=>{const min=[-.149303779,0,-.070196077],max=[.153118819,.299225807,.063529409];for(const [w,h] of [[.29,.29],[.42,.4466]]){const f=fitPlush(min,max,w,h);assert.ok(f.scale>0&&f.scale<=1);assert.ok((max[0]-min[0])*f.scale<=w-.055+1e-10);assert.ok(f.height<=h-.06+1e-10);for(let i=0;i<3;i++)assert.ok(Math.abs((min[i]+max[i])/2*f.scale+f.offset[i])<1e-10)}});
