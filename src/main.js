@@ -28,8 +28,8 @@ async function init(){
  const f=createFactory(scene,{mobile,safe}),room=createRoom(scene,f,{mobile,safe});
  const camera=new UniversalCamera("player",new Vector3(0,1.62,-5.5),scene);camera.setTarget(new Vector3(0,1.62,3));camera.minZ=.05;camera.maxZ=45;camera.fov=1.04;camera.speed=.24;camera.inertia=0;camera.angularSensibility=3200;camera.checkCollisions=true;camera.ellipsoid=new Vector3(.24,.72,.24);camera.keysUp=[87,38];camera.keysDown=[83,40];camera.keysLeft=[65,37];camera.keysRight=[68,39];camera.inputs.clear();scene.activeCamera=camera;
  const specs=[
- {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-3.7,z:5.7,color:"#d88db8"},
- {name:"열쇠뽑기 02",sign:"KEY BOX",type:"key",x:-2.65,z:5.7,color:"#d88db8"},
+ {name:"열쇠뽑기 01",sign:"KEY BOX",type:"key",x:-3.125,z:5.7,color:"#d88db8"},
+ {name:"열쇠뽑기 02",sign:"KEY BOX",type:"key",x:-2.175,z:5.7,color:"#d88db8"},
  {name:"미니뽑기 01",sign:"MINI",type:"mini",x:-4.25,z:-3.8,rot:-Math.PI/2,color:"#a5bde5"},
  {name:"미니뽑기 02",sign:"MINI",type:"mini",x:-4.25,z:-2.9,rot:-Math.PI/2,color:"#c4aadf"},
  {name:"미니뽑기 03",sign:"MINI",type:"mini",x:-4.25,z:-2,rot:-Math.PI/2,color:"#e9adc6"},
@@ -37,8 +37,13 @@ async function init(){
  {name:"일반뽑기 02",sign:"PLUSH",type:"normal",x:4.2,z:-2.3,rot:Math.PI/2,color:"#e5b3ce"},
  {name:"일반뽑기 03",sign:"PLUSH",type:"normal",x:4.2,z:-1.2,rot:Math.PI/2,color:"#d4b8e8"},
  {name:"일반뽑기 04",sign:"PLUSH",type:"normal",x:4.2,z:-.1,rot:Math.PI/2,color:"#a8cae6"}
- ];const machines=specs.map(f.machine);const lockers=f.lockers(-1.45,5.7);machines.push(lockers);machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
- const keyGame=createKeyGame(scene,f,machines,lockers.cells);
+ ];
+ const machines=specs.map(f.machine);
+ const keyCabinets=machines.filter(m=>m.type==="key");
+ const zone=f.keyLockerZone(keyCabinets);
+ machines.push(...zone.banks);
+ machines.push(f.kuji({name:"쿠지 경품 코너",type:"kuji",x:2.4,z:5.7,color:"#bda8d6"}));
+ const keyGame=createKeyGame(scene,f,machines,zone.cells);
  if(!mobile){upgradeMaterials(scene);await installCabinetModels(scene,machines);room.addShadows()}
  else{
   // Batch static opaque decorations only; preserve each moving door, floor, wall and collider.
@@ -120,7 +125,16 @@ async function init(){
   const front=new Vector3(Math.sin(camera.rotation.y),0,Math.cos(camera.rotation.y)),side=new Vector3(Math.cos(camera.rotation.y),0,-Math.sin(camera.rotation.y));
   const v=front.scale(z).add(side.scale(x));
   if(v.lengthSquared()>0){const speed=keys.has("ShiftLeft")||keys.has("ShiftRight")?3.6:2.0;camera.cameraDirection.addInPlace(v.scale(dt*speed))}
-  near=null;let dist=2.05;for(const m of machines){const v=camera.position.subtract(m.root.position);v.y=0;const d=v.length();if(d<dist&&Vector3.Dot(v,m.front)>.35){near=m;dist=d}}
+  near=null;let best=Infinity;
+  // Choose the front-facing object closest to the player's view, not a neighboring locker merely because its center is closer.
+  for(const machine of machines){
+   const v=camera.position.subtract(machine.root.position);v.y=0;const d=v.length();
+   if(d>2.05||Vector3.Dot(v,machine.front)<.35)continue;
+   const toward=v.scale(-1/Math.max(d,.001));const facing=Vector3.Dot(toward,front);
+   if(facing<.35)continue;
+   const score=d+(1-facing)*1.5;
+   if(score<best){near=machine;best=score}
+  }
   $("inspect").hidden=!near||(!coarse&&!locked());
 
  });

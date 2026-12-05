@@ -65,13 +65,13 @@ export function createKeyGame(scene,f,machines,lockerCells){
  let selected=null,lastNotice="",dirty=true;
  function updateLockerButtons(){
   const panel=$("locker-grid");panel.replaceChildren();
-  for(const cell of lockerCells){
+  for(const cell of (selected?.cells??[])){
    const button=document.createElement("button");button.type="button";button.textContent=fmt(cell.number)+(claimed.has(cell.number)?" ✓":"");button.disabled=!inventory.has(cell.number)||claimed.has(cell.number);
    button.setAttribute("aria-label",fmt(cell.number)+"번 로커");button.onclick=()=>claim(cell);panel.append(button);
   }
  }
  function claim(cell){
-  if(!inventory.has(cell.number)||claimed.has(cell.number))return;
+  if(!selected?.cells?.includes(cell)||!inventory.has(cell.number)||claimed.has(cell.number))return;
   inventory.delete(cell.number);claimed.add(cell.number);cell.open=true;cell.taken=false;cell.openTime=0;lastNotice=fmt(cell.number)+"번 경품 획득!";dirty=true;updateLockerButtons();
  }
  function refresh(){

@@ -1,4 +1,4 @@
-# SEANGAMES · Arcade v0.5.0
+# SEANGAMES · Arcade v0.5.1
 
 3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Key cabinets use an original detailed parametric GLB; other machines are procedural placeholders; first key draw MVP with session-only rewards; no accounts or payments yet.
 
@@ -43,3 +43,7 @@ Mobile uses WebGL 1, no MSAA, a smaller backbuffer, shared box geometry, reduced
 ## Key draw MVP v0.5.0
 
 Two key cabinets each contain six uniquely numbered cages matching the twelve lockers. Approach a machine and press E or tap the inspect icon. WASD/arrows or the floating joystick aim the claw; Space or the draw button starts the cycle. Centered contact captures a cage, edge contact slips, and misses return empty. Approach lockers and select an owned number to open it and claim a prize. Inventory is session-only; no paid currency. The simulation is kinematic and deterministic, not a Havok rigid-body/mesh-contact implementation. Mobile WebGL1 compatibility remains in place. `npm test` covers capture, slip, miss, movement bounds and cycle completion; build runs tests before asset preparation. Device testing is required.
+
+## v0.5.1 key cabinet wall
+
+The two key cabinets remain at the rear of the room, with a contiguous locker facade: six identical 0.54 x 0.29 m small lockers on each outer side, numbered top to bottom (01–06 left; 07–12 right), and two 0.94 x 0.40 m wide display lockers above the cabinets. The top lockers are display-only for now. Each side's interaction panel lists only its six real compartments. Other machines, room dimensions, mobile compatibility renderer and game logic remain unchanged. Interaction prioritizes nearby front-facing objects in the direction of view.
