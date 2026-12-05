@@ -1,10 +1,12 @@
 import "./style.css";
+import {version} from "../package.json";
 import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,HavokPlugin} from "@babylonjs/core";
 import HavokPhysics from "@babylonjs/havok";
 import {createFactory} from "./machines.js";
 import {createRoom} from "./room.js";
 import {setupGraphics,upgradeMaterials,installCabinetModels} from "./graphics.js";
 const $=id=>document.getElementById(id);
+$("game-version").textContent=`v${version}`;
 async function init(){
  const canvas=$("world"),engine=new Engine(canvas,true,{preserveDrawingBuffer:false,stencil:true});
  engine.setHardwareScalingLevel(1);
