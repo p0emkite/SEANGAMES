@@ -1,0 +1,23 @@
+# SEANGAMES · Arcade v0.1.0
+
+3D arcade space prototype. Babylon.js + Vite, optional Havok initialization. Machines are procedural placeholders; no actual prize draws, accounts or payments yet.
+
+## Local
+
+Node.js 22 recommended. Run `npm install`, then `npm run dev`. Build with `npm run build`.
+
+## Cloudflare Workers Builds
+
+Connect the private GitHub repository, production branch main, project name seangames, root directory repository root, build command `npm run build`, deploy command `npx wrangler deploy`. Static assets are configured in wrangler.jsonc.
+
+## Controls
+
+WASD / arrows, drag to look, E to inspect, Escape to leave. Touch direction buttons and drag on mobile. Graphics scaling available.
+
+## Structure
+
+- src/main.js: room, navigation, interaction, render loop
+- src/machines.js: replaceable machine factories
+- src/style.css: overlays and mobile controls
+
+Space dimensions 10 x 14 m; ceiling 3 m. Placeholder cabinets, no final GLB assets. Supabase is intentionally deferred. Browser build/render testing is required before release.

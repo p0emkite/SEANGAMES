@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>SEANGAMES | Arcade</title></head><body>
+<canvas id="world" tabindex="0" aria-label="3D 뽑기방"></canvas>
+<div id="brand"><strong>SEAN<span>GAMES</span></strong><small>ARCADE / SPACE PREVIEW · v0.1.0</small></div>
+<div id="status">매장 준비 중…</div><div id="cross">+</div>
+<section id="intro"><div class="eyebrow">WELCOME TO THE ARCADE</div><h1>오늘은<br>무엇을 뽑을까?</h1><p>3D 뽑기방 공간 테스트 · 기기별 플레이 기능은 추후 개발됩니다.</p><button id="start">입장하기</button><small>PC: WASD / 방향키 · 마우스 드래그<br>모바일: 방향 버튼 · 화면 드래그</small></section>
+<div id="hint">WASD 이동 · 마우스 드래그 시점 · E 기기 확인</div>
+<button id="interact" hidden>기기 확인 (E)</button><button id="exit" hidden>매장으로 돌아가기</button>
+<div id="machineInfo" hidden></div>
+<div id="controls" hidden><button data-dir="up">▲</button><div><button data-dir="left">◀</button><button data-dir="down">▼</button><button data-dir="right">▶</button></div></div>
+<label id="settings">그래픽 <select id="quality"><option value="1.8">낮음</option><option value="1.25" selected>보통</option><option value="1">높음</option></select></label>
+<div id="error" hidden></div><script type="module" src="/src/main.js"></script></body></html>
