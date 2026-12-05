@@ -5,7 +5,7 @@ import {createFactory} from "./machines.js";
 import {createKeyGame} from "./key-game.js";
 import {createJoystick} from "./joystick.js";
 import {screenToCabinet} from "./play-view.js";
-import {installMachineTextures,refineGlass} from "./machine-surfaces.js";
+import {applyMachineFinishes,refineGlass} from "./machine-surfaces.js";
 import {createPlayAudio} from "./play-audio.js";
 import {createRoom} from "./room.js";
 import {installPolyHaven} from "./polyhaven.js";
@@ -67,7 +67,7 @@ async function init(){
   for(const mesh of scene.meshes)if(!mesh.checkCollisions&&mesh.name!=="door glass")mesh.isPickable=false;
  }
  let selected=null,near=null,saved=null,drag=null,lockFailed=false,paying=false,orbit=null;
- refineGlass(scene,{mobile});
+ applyMachineFinishes(scene,{mobile});refineGlass(scene,{mobile});
  const paymentAudio=new Audio(import.meta.env.BASE_URL+"audio/payment.mp3");paymentAudio.preload="auto";
  const keys=new Set(),coarse=mobile,joystick=createJoystick(canvas);
  const locked=()=>document.pointerLockElement===canvas;
@@ -90,7 +90,7 @@ async function init(){
   const {target,azimuth,elevation,radius}=orbit,c=Math.cos(elevation);
   camera.position.set(target.x+Math.sin(azimuth)*c*radius,target.y+Math.sin(elevation)*radius,target.z-Math.cos(azimuth)*c*radius);camera.setTarget(target);
   const top=Math.max(0,Math.min(1,(elevation-.65)/.45));
-  for(const [mesh,material,visibility] of orbit.roof){mesh.visibility=visibility*(1-.88*top);if(mesh.material!==material)mesh.material=material}
+  for(const [mesh,material,visibility] of orbit.roof){mesh.visibility=visibility*(1-.95*top);if(mesh.material!==material)mesh.material=material}
  }
  function fitGame(){
   const aspect=Math.max(.4,canvas.clientWidth/Math.max(1,canvas.clientHeight));
@@ -102,7 +102,7 @@ async function init(){
   // A dedicated camera layer displays only the selected machine, not surrounding lockers or room.
   for(const mesh of selected.root.getChildMeshes())mesh.layerMask|=0x10000000;
   const target=selected.root.position.clone();target.y+=.49;
-  const roof=selected.root.getChildMeshes().filter(m=>["top","header lower trim","KEY BOX"].includes(m.name)).map(m=>[m,m.material,m.visibility]);
+  const roof=selected.root.getChildMeshes().filter(m=>{if(["top","header lower trim","KEY BOX","gantry fixed rail","claw cable"].includes(m.name))return true;for(let n=m.parent;n&&n!==selected.root;n=n.parent)if(["gantry bridge","moving carriage","claw head"].includes(n.name))return true;return false}).map(m=>[m,m.material,m.visibility]);
   camera.fov=.90;orbit={target,azimuth:0,elevation:.24,radius:fitGame(),roof};setOrbit();
   keyGame.enter(selected);sound.enter();syncUI();
  }
@@ -211,7 +211,6 @@ async function init(){
  let frames=0,optionalStarted=false,renderFailed=false;
  function startOptional(){
   if(optionalStarted)return;optionalStarted=true;
-  if(!safe)installMachineTextures(scene,{mobile}).catch(console.warn);
   if(!safe)installPolyHaven(scene,{mobile}).then(status=>{document.documentElement.dataset.polyhavenWall=status.wall?"loaded":"fallback";document.documentElement.dataset.polyhavenFloor=status.floor?"loaded":"fallback";console.info("Poly Haven surfaces",status)}).catch(console.warn);
   // No physical game is active yet; mobile does not allocate a Havok world.
   // Cannon-es owns the claw simulation; do not allocate an unused Havok world.

@@ -62,3 +62,6 @@ Payment camera fits narrow mobile screens; nearby machines display a contextual 
 
 ## v0.5.5
 Camera-relative requested side control convention, overhead view and faded lid, landing target, uniform cabinet scale with world-equivalent 9.81 m/s² gravity, fixed 120 Hz physics, bounded contact energy and recovery, ambientCG build-time surface maps, glass/acrylic material tuning and end-of-credit choice. Audio controller expects public/audio/down.mp3, up.mp3 and play2.mp3; source files must be placed in repository if missing. No actual payment. Browser/device validation required.
+
+## v0.5.7
+Restored pastel cabinet and yellow/pink cage colors; original subtle powder-coat micro-normal (desktop) and satin scalar finish (mobile), with separate uncoated claw/key metal. AmbientCG is no longer downloaded or applied. Side controls follow the camera basis; overhead fades lid, gantry, cable and claw. Enlarged white numbered eraser, shared visual/collision dimensions. Cannon-es: estimated 10–14.8 g loaded cages, softer contacts, stronger settling, single local-contact grip with bounded spring force and overload release, smooth gantry motion, delayed unclamped release and enclosed chute. A numerical escape restores the last valid pose. Not calibrated against real hardware; device validation required.

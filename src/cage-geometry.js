@@ -23,3 +23,8 @@ export const tray=[
  [.055,.045,.21,-.3925,.69,-.205],
  [.18,.02,.20,chute.x,.46,chute.z]
 ];
+
+// Explicit dimensions shared by mesh and collider, in unscaled cage coordinates.
+export const eraserSpec=[.081,.046,.077,0,-.018,0];
+export const keySpecs=[[.031,.008,.031,.078,-.017,0],[.060,.006,.016,.111,-.017,0]];
+export const cageMass=n=>.010+(n%5)*.0012; // 10–14.8 g, including eraser and metal key (estimated).

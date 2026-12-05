@@ -1,11 +1,12 @@
 import {TransformNode,MeshBuilder,Vector3,Quaternion,Mesh,StandardMaterial,Color3} from "@babylonjs/core";
 import {makePhysics,start,step,aim,chute,purchase} from "./key-physics.js";
-import {guards,tray,cageScale} from "./cage-geometry.js";
+import {guards,tray,cageScale,eraserSpec} from "./cage-geometry.js";
 const $=id=>document.getElementById(id);
 const fmt=n=>String(n).padStart(2,"0");
 export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
  const inventory=new Set(),claimed=new Set(),games=new Map();
  const metal=f.material("metal","#c1c9d3"),white=f.material("ivory","#f7f0f4"),black=f.material("trim","#5e5067");
+ const eraserMat=f.material("white eraser","#fffefa");
  const gold=f.material("key silver metal","#d1d5d9"),yellow=f.material("cage","#f6cf45"),pink=f.material("cage pink","#f48bb5");
  const group=(name,parent)=>{const g=new TransformNode(name,scene);g.parent=parent;g.metadata={gameplay:true};return g};
  const box=(parent,name,w,h,d,x,y,z,m)=>f.box(parent,name,w,h,d,x,y,z,m);
@@ -24,8 +25,10 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound}={}){
   for(const c of s.cages){
    const g=group("cage "+fmt(c.number),root),m=c.number%2?yellow:pink;
    g.scaling.setAll(cageScale);f.lattice(g,m);
-   box(g,"eraser",.065,.033,.055,0,-.021,0,white);
-   const eraser=f.label(g,fmt(c.number),.05,.025,0,-.003,0,"#ffffff","#292929");eraser.rotation.x=Math.PI/2;
+   box(g,"eraser",...eraserSpec,eraserMat);
+   const eraser=f.label(g,fmt(c.number),.055,.030,0,.006,0,"#ffffff","#292929");eraser.rotation.x=Math.PI/2;
+   const sidePrint=f.label(g,fmt(c.number),.048,.022,0,-.018,-.039,"#ffffff","#292929");sidePrint.rotation.y=0;
+   const rearPrint=f.label(g,fmt(c.number),.048,.022,0,-.018,.039,"#ffffff","#292929");rearPrint.rotation.y=Math.PI;
    box(g,"number plate",.068,.004,.038,0,.055,0,m);
    const tag=f.label(g,fmt(c.number),.061,.030,0,.059,0,c.number%2?"#f6cf45":"#f48bb5","#302d2b");tag.rotation.x=Math.PI/2;
    // Silver ring passes through an outside lattice rail; key protrudes outside the cage.
