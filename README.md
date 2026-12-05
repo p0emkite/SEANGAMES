@@ -89,3 +89,6 @@ Reference: user-provided 679.8-second real arcade key-claw video (sampled frames
 
 ## v0.6.5
 Adjusted descent clearance after executing 36 Cannon-es complete draws at four depths (9 poses each). Selected local top offset 0.05; observed 9/9 inserted-hook lifts in this isolated sweep. Full 25-cage idle test (10 s settling + 3 s observation): max local drift 0.046618249769218516, recoveries 0. Existing and new physics/geometry tests 22/22 passed in isolated JS runtime. Real browser and hardware calibration pending.
+
+## v0.6.6
+Supported resting bodies temporarily become static at their measured pose; dynamic mass is restored by claw approach/contact or moving neighbors. 25-cage idle observation: {"settled":true,"maxDrift":0,"recoveries":0,"detail":[{"n":1,"drift":0,"y":0.74389753995252,"sleep":2,"quiet":0.4000000000000004,"v":0,"w":0},{"n":2,"drift":0,"y":0.7439547733700955,"sleep":2,"quiet":0.4000000000000004,"v":0,"w":0},{"n":3,"drift":0,"y":0.743926966708281,"sleep":2,"quiet":0.4000000000000004,"v":0,"w":0},{"n":4,"drift":0,"y":0.7439602319558287,"sleep":2,"quiet":0.4000000000000004,"v":0,"w":0},{"n":5,"drift":0,"y":0.7437203779895415,"sleep":2,"quiet":0.4000000000000004,"v":0,"w":0}]}; physics/geometry regressions 22/22. This is a game-oriented resting-contact approximation; full mechanical interlocking and real hardware calibration remain pending.
