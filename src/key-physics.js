@@ -1,5 +1,6 @@
 import {normalizeSettings,releaseProgress,isPityTurn,shouldDrop} from "./machine-settings.js";
 import {smoothMotion,fixedAdvance} from "./claw-motion.js";
+import {sweepGuard} from "./key-guard.js";
 import {zoneOpening} from "./grip-quality.js";
 import {initialCabinetPose} from "./cabinet-pose.js";
 import {World,Body,Box,Sphere,Vec3,SAPBroadphase,Material,ContactMaterial,PointToPointConstraint} from "cannon-es";
@@ -303,8 +304,19 @@ if(s.phase==="idle"&&s.settled)return;
  // Propagate support removal before solving: no floating frozen stacks.
  const owners=new Map(s.cages.filter(c=>c.active).flatMap(c=>c.key?[[c.body,c],[c.key,c]]:[[c.body,c]]));
  for(let pass=0;pass<3;pass++)for(const c of s.cages)if(c.active&&c.frozen&&c.supports.some(b=>{const n=owners.get(b);return n?n!==c&&!n.frozen&&n.body.sleepState!==Body.SLEEPING:!s.world.bodies.includes(b)}))thaw(c);
- const prior=new Map();for(const c of s.cages)if(c.active&&!c.frozen){if(!c.key&&guards.some(a=>Math.abs(c.body.position.x-a[3])<a[0]/2+.085&&Math.abs(c.body.position.z-a[5])<a[2]/2+.085&&Math.abs(c.body.position.y-a[4])<a[1]/2+.08))activateKey(s,c);prior.set(c.body,c.body.velocity.clone());if(c.key)prior.set(c.key,c.key.velocity.clone())}
+ const prior=new Map(),keyPrior=new Map();for(const c of s.cages)if(c.active&&!c.frozen){if(!c.key&&guards.some(a=>Math.abs(c.body.position.x-a[3])<a[0]/2+.085&&Math.abs(c.body.position.z-a[5])<a[2]/2+.085&&Math.abs(c.body.position.y-a[4])<a[1]/2+.08))activateKey(s,c);prior.set(c.body,c.body.velocity.clone());if(c.key){prior.set(c.key,c.key.velocity.clone());keyPrior.set(c,{p:c.key.position.clone(),q:c.key.quaternion.clone()})}}
  moveFingers(s,dt);updateGrip(s,dt);s.world.step(dt);
+ // A thin guard may be crossed within a discrete Cannon step. Sweep the key's
+ // heart perimeter and blade endpoints between the two solved poses.
+ for(const [c,old] of keyPrior){
+  if(!c.active||!c.key||c.frozen)continue;const k=c.key;let hit=null;
+  const points=k.shapeOffsets.slice(0,8).map(p=>({p,r:.009*cageScale}));
+  for(const x of [.004,.033,.063])for(const z of [-.007,.007])points.push({p:vec(x*cageScale,0,z*cageScale),r:.004*cageScale});
+  for(const {p,r} of points){const a=old.q.vmult(p).vadd(old.p),b=k.pointToWorldFrame(p);for(const guard of guards){const h=sweepGuard(arr(a),arr(b),guard,r);if(h&&(!hit||h.t<hit.t))hit=h}}
+  if(hit){const t=Math.max(0,hit.t-.025);k.position.set(mix(old.p.x,k.position.x,t),mix(old.p.y,k.position.y,t),mix(old.p.z,k.position.z,t));
+   k.quaternion.copy(old.q.slerp(k.quaternion,t));const n=vec(...hit.normal),dot=k.velocity.dot(n);if(dot<0)k.velocity.vsub(n.scale(dot),k.velocity);k.angularVelocity.scale(.30,k.angularVelocity);k.aabbNeedsUpdate=true;releaseCage(s,c);s.statsExtra.guardStops=(s.statsExtra.guardStops||0)+1;
+  }
+ }
  const supported=new Set(),supports=new Map(),byBody=owners;
  function support(body,base){const c=byBody.get(body),n=byBody.get(base);if(!c||c===n||body!==c.body)return;supported.add(body);const list=supports.get(body)||[];if(!list.includes(base))list.push(base);supports.set(body,list)}
  for(const eq of s.world.contacts){
