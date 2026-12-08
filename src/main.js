@@ -4,6 +4,7 @@ import {createUpdateMonitor} from "./updates.js";
 import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
 import {buildPlushCabinet} from "./plush-cabinet.js";
+import {initPlushPhysics} from "./plush-physics.js";
 import {installLockerPrizes} from "./locker-prizes.js";
 import {viewedTarget,actionForTarget,rewardDistance,eyeHeight} from "./interaction.js";
 import {installLockerAdmin} from "./locker-admin.js";
@@ -21,6 +22,7 @@ const $=id=>document.getElementById(id);
 $("game-version").textContent=`v${version}`;
 const updater=createUpdateMonitor({version,build:__SEAN_BUILD_ID__},{enabled:import.meta.env.PROD});
 async function init(){
+ await initPlushPhysics();
  const canvas=$("world");
  const mobile=matchMedia("(pointer:coarse)").matches||/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
  const safe=mobile&&new URLSearchParams(location.search).get("compat")==="1";
@@ -107,12 +109,12 @@ async function init(){
   const top=Math.max(0,Math.min(1,(elevation-.65)/.45));
   for(const [mesh,material,visibility] of orbit.roof){mesh.visibility=visibility*(1-.95*top);if(mesh.material!==material)mesh.material=material}
  }
- function fitGame(){const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);return selected?.type==="normal"?Math.max(1.18,.55/(Math.tan(.45)*Math.min(1,aspect))*1.10):fixedPlayRadius(aspect)}
+ function fitGame(){const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);return selected?.type==="normal"?Math.max(1.65,.65/(Math.tan(.45)*Math.min(1,aspect))*1.12):fixedPlayRadius(aspect)}
  function startGame(){
   paying=false;$("payment-menu").hidden=true;$("credit-end").hidden=true;camera.layerMask=0x10000000;camera.checkCollisions=false;
   // A dedicated camera layer displays only the selected machine, not surrounding lockers or room.
   for(const mesh of selected.root.getChildMeshes())mesh.layerMask|=0x10000000;
-  const target=selected.root.position.clone();target.y+=selected.type==="normal"?1.17:.49-gantryLowering*selected.root.scaling.y/2;
+  const target=selected.root.position.clone();target.y+=selected.type==="normal"?1.04:.49-gantryLowering*selected.root.scaling.y/2;
   const roof=selected.root.getChildMeshes().filter(m=>{if(["top","header lower trim","KEY BOX","SEAN TOYS","header lamp","gantry fixed rail","claw cable"].includes(m.name))return true;for(let n=m.parent;n&&n!==selected.root;n=n.parent)if(["gantry bridge","moving carriage","claw head"].includes(n.name))return true;return false}).map(m=>[m,m.material,m.visibility]);
   camera.fov=.90;orbit={target,azimuth:0,baseAzimuth:-(selected.root.rotation.y||0),elevation:.24,radius:fitGame(),roof};setOrbit();
   keyGame.enter(selected);sound.enter();syncUI();

@@ -1,7 +1,7 @@
 name: Arcade checks
 on:
   push:
-    branches: [main, feature/large-claw-v080]
+    branches: [main, feature/large-claw-v080, feature/claw-rebuild-v081]
   pull_request:
     branches: [main]
 permissions:
