@@ -1,5 +1,7 @@
 import {TransformNode,MeshBuilder,Vector3,Quaternion,Mesh,StandardMaterial,Color3} from "@babylonjs/core";
 import {makePhysics,start,step,aim,chute,purchase,prepareCabinet,configurePhysics} from "./key-physics.js";
+import {buildPlushGame,visualPlush} from "./plush-cabinet.js";
+import {buyPlush,startPlush,updatePlush} from "./plush-physics.js";
 import {curve as fingerCurve,clampFingerAngle} from "./claw-geometry.js";
 import {canRedeem,redeem} from "./locker-rewards.js";
 import {createKeyModel} from "./key-model.js";
@@ -78,7 +80,9 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
   marker.setEnabled(false);return {cab,s,cages,keys,bridge,carriage,wire,head,arms,marker};
  }
  machines.filter(m=>m.type==="key").forEach((cab,i)=>games.set(cab,build(cab,i)));
+ machines.filter(m=>m.type==="normal").forEach(cab=>games.set(cab,buildPlushGame(scene,f,cab,mobile)));
  function visual(g){
+  if(g.kind==="plush"){visualPlush(g,g.cab===selected);return}
   const s=g.s;g.bridge.position.z=s.z;g.carriage.position.x=s.x;
   g.head.position.set(s.x,s.y,s.z);g.wire.scaling.y=Math.max(.02,1.50-gantryLowering-s.y);g.wire.position.y=(1.50-gantryLowering+s.y)/2;
   let y=.72;for(const c of s.cages){const p=c.body.position;if(c.active&&Math.hypot(p.x-s.x,p.z-s.z)<.055)y=Math.max(y,p.y+.036)}g.marker.position.set(s.x,y+.006,s.z);g.marker.setEnabled(g.cab===selected&&s.phase==="idle"&&s.credits>0);
@@ -101,26 +105,26 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
  const used={key,hanging,ring,scale:prizeScale};cell.usedKey=used;placeUsedKey(used,0);sequence={cell,key,used,time:0,stage:"insert",original:cell.prize.position.clone(),rotation:cell.prize.rotation.clone()};onLockerFocus?.(cell);lastNotice=fmt(cell.number)+"번 사물함 해금 중";dirty=true;
  }
  function refresh(){
-  const g=games.get(selected),playing=!!g,locker=selected?.type==="locker";
+  const g=games.get(selected),playing=!!g,locker=selected?.type==="locker",plush=g?.kind==="plush",available=plush?g.s.prizes.some(p=>p.active):g?.s.cages.some(c=>c.active);
   $("key-panel").hidden=!playing;
   $("held-keys").hidden=!!selected||!inventory.size;$("held-keys").textContent="보유 열쇠 · "+[...inventory].sort((a,b)=>a-b).map(fmt).join(" · ");
   $("key-actions").hidden=!playing;
-  $("key-count").textContent=(playing?"남은 횟수 "+g.s.credits+"회  |  ":"")+"열쇠 "+(inventory.size?[...inventory].sort((a,b)=>a-b).map(fmt).join(" · "):"—")+"   |   경품 "+claimed.size;
+  $("key-count").textContent=plush?"남은 횟수 "+g.s.credits+"회  |  획득 인형 "+g.s.collected+"개":(playing?"남은 횟수 "+g.s.credits+"회  |  ":"")+"열쇠 "+(inventory.size?[...inventory].sort((a,b)=>a-b).map(fmt).join(" · "):"—")+"   |   경품 "+claimed.size;
   $("key-result").textContent=playing?(g.s.notice||lastNotice):lastNotice;
-  $("drop").disabled=!g||g.s.phase!=="idle"||g.s.credits<=0||!g.s.cages.some(c=>c.active);
-  $("drop").textContent=g&&g.s.phase!=="idle"?"뽑는 중":g&&!g.s.cages.some(c=>c.active)?"상자 없음":g&&g.s.credits<=0?"횟수 소진":"뽑기";
+  $("drop").disabled=!g||g.s.phase!=="idle"||g.s.credits<=0||!available;
+  $("drop").textContent=g&&g.s.phase!=="idle"?"뽑는 중":g&&!available?"경품 없음":g&&g.s.credits<=0?"횟수 소진":"뽑기";
   $("exit").disabled=!!sequence||!!g&&g.s.phase!=="idle";$("exit").hidden=!!sequence||!selected;
  }
  function enter(cab,cell){if(cab.type==="locker"&&(!cell||!cab.cells.includes(cell)||!canRedeem(inventory,claimed,cell.number)))return false;selected=cab;lastNotice="";dirty=true;if(cab.type==="locker")claim(cell);refresh();return true}
  function leave(){if(busy())return false;games.get(selected)?.marker.setEnabled(false);selected=null;lastNotice="";refresh();return true}
  function busy(){const g=games.get(selected);return !!sequence||!!g&&g.s.phase!=="idle"}
- function drop(){const g=games.get(selected);if(g&&start(g.s)){sound?.down();lastNotice="";dirty=true;refresh()}}
+ function drop(){const g=games.get(selected);if(g&&(g.kind==="plush"?startPlush(g.s):start(g.s))){sound?.down();lastNotice="";dirty=true;refresh()}}
  $("drop").onclick=drop;
  function update(dt,x,z){
   const g=games.get(selected);
   if(g){
-   const old=g.s.phase;aim(g.s,x,z,dt);step(g.s,dt);visual(g);
-   if(g.s.won.length){for(const n of g.s.won)inventory.add(n);g.s.won.length=0;dirty=true}
+   const old=g.s.phase;if(g.kind==="plush")updatePlush(g.s,dt,x,z);else{aim(g.s,x,z,dt);step(g.s,dt)}visual(g);
+   if(g.s.won.length){if(g.kind!=="plush")for(const n of g.s.won)inventory.add(n);else playChime(true);g.s.won.length=0;dirty=true}
    if(old!==g.s.phase){if(g.s.phase==="lift")sound?.up();if(old==="assist"&&g.s.phase==="descend")sound?.down();dirty=true}
   }
   if(sequence){
@@ -134,5 +138,5 @@ export function createKeyGame(scene,f,machines,lockerCells,{sound,mobile=false,o
  }
  function playChime(reward){try{const AudioContext=window.AudioContext||window.webkitAudioContext;if(!AudioContext)return;const ac=new AudioContext();ac.resume().catch(()=>{});const notes=reward?[523.25,659.25,783.99,1046.5]:[185,280];for(const [i,hz] of notes.entries()){const o=ac.createOscillator(),v=ac.createGain(),t=ac.currentTime+i*.09;o.type=reward?"sine":"triangle";o.frequency.value=hz;v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.085,t+.012);v.gain.exponentialRampToValueAtTime(.0001,t+.20);o.connect(v);v.connect(ac.destination);o.start(t);o.stop(t+.22)}setTimeout(()=>ac.close().catch(()=>{}),1000)}catch{}}
  $("reward-confirm").onclick=()=>{if(sequence?.stage!=="prize")return;const a=sequence,c=a.cell;c.prize.rotation.copyFrom(a.rotation);c.prize.position.copyFrom(a.original);c.prize.setEnabled(false);c.taken=true;sequence=null;$("reward-overlay").hidden=true;onRewardDone?.(c);dirty=true;refresh()};
- return {enter,leave,busy,drop,update,owns:n=>canRedeem(inventory,claimed,n),operatorMachines:()=>[...games.values()].map((g,i)=>({id:i,name:g.cab.name,attempts:g.s.attempts,config:{...g.s.config}})),configure:(id,config)=>{const g=[...games.values()][id];if(!g||!configurePhysics(g.s,config))return false;return saveSettings(id,g.s.config)},hasGame:c=>games.has(c),buy:(c,n)=>{const g=games.get(c);return !!g&&purchase(g.s,n)},credits:c=>games.get(c)?.s.credits??0};
+ return {enter,leave,busy,drop,update,owns:n=>canRedeem(inventory,claimed,n),operatorMachines:()=>[...games.values()].filter(g=>g.kind!=="plush").map((g,i)=>({id:i,name:g.cab.name,attempts:g.s.attempts,config:{...g.s.config}})),configure:(id,config)=>{const g=[...games.values()].filter(g=>g.kind!=="plush")[id];if(!g||!configurePhysics(g.s,config))return false;return saveSettings(id,g.s.config)},hasGame:c=>games.has(c),buy:(c,n)=>{const g=games.get(c);return !!g&&(g.kind==="plush"?buyPlush(g.s,n):purchase(g.s,n))},credits:c=>games.get(c)?.s.credits??0};
 }

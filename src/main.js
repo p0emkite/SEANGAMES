@@ -3,6 +3,7 @@ import {version} from "../package.json";
 import {createUpdateMonitor} from "./updates.js";
 import {Engine,Scene,UniversalCamera,Vector3,Color3,Color4,Mesh,Matrix} from "@babylonjs/core";
 import {createFactory} from "./machines.js";
+import {buildPlushCabinet} from "./plush-cabinet.js";
 import {installLockerPrizes} from "./locker-prizes.js";
 import {viewedTarget,actionForTarget,rewardDistance,eyeHeight} from "./interaction.js";
 import {installLockerAdmin} from "./locker-admin.js";
@@ -48,7 +49,7 @@ async function init(){
  {name:"일반뽑기 03",sign:"PLUSH",type:"normal",x:4.2,z:-1.2,rot:Math.PI/2,color:"#d4b8e8"},
  {name:"일반뽑기 04",sign:"PLUSH",type:"normal",x:4.2,z:-.1,rot:Math.PI/2,color:"#a8cae6"}
  ];
- const machines=specs.map(f.machine);
+ const machines=specs.map(cfg=>cfg.type==="normal"?buildPlushCabinet(scene,f,cfg):f.machine(cfg));
  const keyCabinets=machines.filter(m=>m.type==="key");
  const zone=f.keyLockerZone(keyCabinets);
  await installLockerPrizes(scene,zone.cells);
@@ -101,24 +102,28 @@ async function init(){
  function restoreRoof(){if(orbit?.roof)for(const [mesh,material,visibility] of orbit.roof){mesh.material=material;mesh.visibility=visibility}}
  function setOrbit(){
   if(!orbit)return;
-  const {target,azimuth,elevation,radius}=orbit,c=Math.cos(elevation);
+  const {target,elevation,radius}=orbit,azimuth=orbit.azimuth+(orbit.baseAzimuth||0),c=Math.cos(elevation);
   camera.position.set(target.x+Math.sin(azimuth)*c*radius,target.y+Math.sin(elevation)*radius,target.z-Math.cos(azimuth)*c*radius);camera.setTarget(target);
   const top=Math.max(0,Math.min(1,(elevation-.65)/.45));
   for(const [mesh,material,visibility] of orbit.roof){mesh.visibility=visibility*(1-.95*top);if(mesh.material!==material)mesh.material=material}
  }
- function fitGame(){return fixedPlayRadius(canvas.clientWidth/Math.max(1,canvas.clientHeight))}
+ function fitGame(){const aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight);return selected?.type==="normal"?Math.max(1.18,.55/(Math.tan(.45)*Math.min(1,aspect))*1.10):fixedPlayRadius(aspect)}
  function startGame(){
   paying=false;$("payment-menu").hidden=true;$("credit-end").hidden=true;camera.layerMask=0x10000000;camera.checkCollisions=false;
   // A dedicated camera layer displays only the selected machine, not surrounding lockers or room.
   for(const mesh of selected.root.getChildMeshes())mesh.layerMask|=0x10000000;
-  const target=selected.root.position.clone();target.y+=.49-gantryLowering*selected.root.scaling.y/2;
-  const roof=selected.root.getChildMeshes().filter(m=>{if(["top","header lower trim","KEY BOX","gantry fixed rail","claw cable"].includes(m.name))return true;for(let n=m.parent;n&&n!==selected.root;n=n.parent)if(["gantry bridge","moving carriage","claw head"].includes(n.name))return true;return false}).map(m=>[m,m.material,m.visibility]);
-  camera.fov=.90;orbit={target,azimuth:0,elevation:.24,radius:fitGame(),roof};setOrbit();
+  const target=selected.root.position.clone();target.y+=selected.type==="normal"?1.17:.49-gantryLowering*selected.root.scaling.y/2;
+  const roof=selected.root.getChildMeshes().filter(m=>{if(["top","header lower trim","KEY BOX","SEAN TOYS","header lamp","gantry fixed rail","claw cable"].includes(m.name))return true;for(let n=m.parent;n&&n!==selected.root;n=n.parent)if(["gantry bridge","moving carriage","claw head"].includes(n.name))return true;return false}).map(m=>[m,m.material,m.visibility]);
+  camera.fov=.90;orbit={target,azimuth:0,baseAzimuth:-(selected.root.rotation.y||0),elevation:.24,radius:fitGame(),roof};setOrbit();
   keyGame.enter(selected);sound.enter();syncUI();
  }
  function showPayment(){
   restoreRoof();if(orbit&&selected)for(const mesh of selected.root.getChildMeshes())mesh.layerMask&=~0x10000000;
   paying=true;orbit=null;camera.layerMask=saved.layerMask;$("credit-end").hidden=true;keyGame.leave();camera.checkCollisions=false;
+  if(selected.type==="normal"){
+   const target=selected.root.position.add(new Vector3(0,.95,0));camera.position.copyFrom(target.add(selected.front.scale(1.65)));camera.setTarget(target);camera.fov=.85;
+   $("payment-menu").hidden=false;positionPayment();syncUI();return;
+  }
   const screen=zone.paymentScreen;screen.computeWorldMatrix(true);
   const target=screen.getAbsolutePosition().clone();
   const aspect=Math.max(.3,canvas.clientWidth/Math.max(1,canvas.clientHeight));
@@ -128,6 +133,7 @@ async function init(){
  }
  function positionPayment(){
   if(!paying)return;
+  if(selected?.type==="normal"){const el=$("payment-menu"),w=Math.min(300,canvas.clientWidth*.8),h=Math.min(200,canvas.clientHeight*.4);el.style.left=(canvas.clientWidth-w)/2+"px";el.style.top=(canvas.clientHeight-h)/2+"px";el.style.width=w+"px";el.style.height=h+"px";return;}
   const target=zone.paymentScreen.getAbsolutePosition(),matrix=scene.getTransformMatrix();
   const viewport=camera.viewport.toGlobal(engine.getRenderWidth(),engine.getRenderHeight());
   const rect=canvas.getBoundingClientRect();
