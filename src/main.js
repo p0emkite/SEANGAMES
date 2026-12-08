@@ -224,6 +224,10 @@ async function init(){
   updatePrompt();
 
  });
+ // QA camera placement only in local development / explicit test build.
+ if(import.meta.env.MODE==="qa"&&new URLSearchParams(location.search).get("qa")==="1"){
+  window.__seanQA={lookAtMachine(name){if(selected)return false;const m=machines.find(x=>x.name===name);if(!m)return false;const target=m.root.position.clone();target.y=m.type==="normal"?1.15:.48;camera.position.copyFrom(target.add(m.front.scale(m.type==="normal"?1.45:1.0)));camera.setTarget(target);camera.computeWorldMatrix(true);updatePrompt();return true},snapshot:()=>({selected:selected?.name??null,paying,orbit:!!orbit,phase:keyGame.qaSnapshot(selected),render:document.documentElement.dataset.renderState})};
+ }
  syncUI();canvas.focus();engine.resize();
  let frames=0,optionalStarted=false,renderFailed=false;
  function startOptional(){

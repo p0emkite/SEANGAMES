@@ -1,6 +1,6 @@
 // Dimensions in cabinet-local metres; front is -Z.
 export const home={x:-.26,y:1.43,z:-.1825};
-export const prongPivot=.045,prongMountY=-.035,prongOpen=.48,prongClosed=-.46;
+export const prongPivot=.045,prongMountY=-.035,prongOpen=.48,prongClosed=-.06;
 export const tray=[[.83,.045,.365,0,.6875,.1475],[.52,.045,.295,.155,.6875,-.1825]];
 export const guards=[[.015,.15,.295,-.0975,.785,-.1825],[.31,.15,.015,-.26,.785,-.0275]];
 export const bin=[[.31,.035,.295,-.26,.30,-.1825],[.015,.39,.295,-.0975,.50,-.1825],[.015,.39,.295,-.4225,.50,-.1825],[.31,.39,.015,-.26,.50,-.0275],[.31,.39,.015,-.26,.50,-.3375]];

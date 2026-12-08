@@ -22,7 +22,7 @@ export function makePlushPhysics(){
   // Same local revolute axis on both bodies; yaw belongs to the collider recipe, not the reference frame.
   const body=world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(pos.x,pos.y,pos.z).setLinearDamping(.35).setAngularDamping(.7).setCanSleep(false).setCcdEnabled(true).setAdditionalSolverIterations(12));
   for(const [a,b] of segments){const A=v(...a),B=v(...b),mid=rotate(yaw,v((A.x+B.x)/2,(A.y+B.y)/2,(A.z+B.z)/2)),len=Math.hypot(B.x-A.x,B.y-A.y,B.z-A.z),angle=Math.atan2(B.x-A.x,A.y-B.y),q=qMul(yaw,qAxis(0,0,1,angle));world.createCollider(collider(R.ColliderDesc.cuboid(.009,len/2,.014).setTranslation(mid.x,mid.y,mid.z).setRotation(q).setDensity(1500),FINGER,STATIC|PRIZE,1.15).setFrictionCombineRule(R.CoefficientCombineRule.Max),body)}
-  const joint=world.createImpulseJoint(R.JointData.revolute(pivot,v(),axis),hub,body,true);joint.setContactsEnabled(false);joint.setLimits(CLOSED-.06,OPEN+.06);joint.configureMotorModel(R.MotorModel.ForceBased);fingers.push({body,joint,rad,axis,pivot,yaw});
+  const joint=world.createImpulseJoint(R.JointData.revolute(pivot,v(),axis),hub,body,true);joint.setContactsEnabled(false);joint.setLimits(CLOSED-.025,OPEN+.06);joint.configureMotorModel(R.MotorModel.ForceBased);fingers.push({body,joint,rad,axis,pivot,yaw});
  }
  const prizes=[];
  function spawn(i){const recipe=recipes[i%recipes.length],row=Math.floor(i/4),col=i%4,x=-.29+col*.19,z=.075+row*.092,y=.81+row*.17;

@@ -1,0 +1,31 @@
+import {chromium} from "playwright";
+import assert from "node:assert/strict";
+import {mkdir} from "node:fs/promises";
+const browser=await chromium.launch({headless:true,args:["--no-sandbox","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+await mkdir("qa-artifacts",{recursive:true});
+const page=await browser.newPage({viewport:{width:1100,height:760}});
+const errors=[];page.on("pageerror",e=>errors.push(e.message));
+try{
+ await page.goto("http://127.0.0.1:4173/?qa=1",{waitUntil:"domcontentloaded"});
+ await page.waitForFunction(()=>document.documentElement.dataset.renderState==="rendered"&&window.__seanQA,{},{timeout:90000});
+ await page.evaluate(()=>window.__seanQA.lookAtMachine("일반뽑기 01"));
+ await page.locator("#inspect").waitFor({state:"visible"});
+ assert.equal(await page.locator("#inspect-name").textContent(),"일반뽑기 01");
+ await page.keyboard.press("e");await page.locator("#payment-menu").waitFor({state:"visible"});
+ await page.locator('[data-purchase="1"]').click();await page.locator("#drop").waitFor({state:"visible"});
+ await page.waitForFunction(()=>window.__seanQA.snapshot().orbit);
+ const before=await page.evaluate(()=>window.__seanQA.snapshot());
+ await page.keyboard.down("ArrowRight");await page.keyboard.down("ArrowUp");await page.waitForTimeout(1000);await page.keyboard.up("ArrowRight");await page.keyboard.up("ArrowUp");
+ const aimed=await page.evaluate(()=>window.__seanQA.snapshot());assert.ok(Math.hypot(aimed.phase.x-before.phase.x,aimed.phase.z-before.phase.z)>.02,"keyboard aim must move");
+ await page.screenshot({path:"qa-artifacts/plush-aim.png"});
+ await page.keyboard.press("Space");await page.waitForFunction(()=>window.__seanQA.snapshot().phase?.attempts===1);
+ await page.waitForFunction(()=>window.__seanQA.snapshot().phase?.phase==="grip"||window.__seanQA.snapshot().phase?.phase==="lift",{},{timeout:60000});await page.screenshot({path:"qa-artifacts/plush-grip.png"});
+ await page.locator("#credit-end").waitFor({state:"visible",timeout:120000});
+ const done=await page.evaluate(()=>window.__seanQA.snapshot());assert.equal(done.phase.phase,"idle");assert.equal(done.phase.credits,0);assert.ok(done.phase.jointError<.08);assert.deepEqual(errors,[]);
+ await page.screenshot({path:"qa-artifacts/plush-finished.png"});
+ console.log("BROWSER PLAYTEST",JSON.stringify({before,aimed,done,errors}));
+ await page.locator("#quit-play").click();await page.waitForFunction(()=>!window.__seanQA.snapshot().selected);
+ assert.equal(await page.evaluate(()=>window.__seanQA.lookAtMachine("열쇠뽑기 01")),true);
+ await page.locator("#inspect").waitFor({state:"visible"});assert.equal(await page.locator("#inspect-name").textContent(),"열쇠뽑기 01");
+ await page.screenshot({path:"qa-artifacts/key-approach.png"});
+}catch(e){await page.screenshot({path:"qa-artifacts/failure.png"}).catch(()=>{});console.error("PLAYTEST ERROR",errors,e);throw e}finally{await browser.close()}
